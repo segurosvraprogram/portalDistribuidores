@@ -28,33 +28,24 @@
 <!-- ══════════ LOGIN ══════════ -->
 <div class="login-screen" id="login-screen" style="display:none;">
 
-  <!-- Panel de marca -->
+  <!-- Panel de marca: foto a todo el ancho arriba, mensaje abajo sobre el azul -->
   <section class="login-marca">
-    <div class="login-marca-top">
-      <img src="./vra.png" alt="Seguros VRA" class="logo-blanco login-marca-logo"/>
-    </div>
-
-    <div class="login-marca-cuerpo">
-      <span class="login-eyebrow"><i class="ti ti-certificate"></i> Programa de Distribuidores Autorizados</span>
-      <h1>Bienvenido al programa de Distribuidores Autorizados de <span>SEGUROS VRA</span></h1>
-      <p>La plataforma donde nuestros aliados cotizan, gestionan a sus clientes y dan seguimiento a cada póliza, con el respaldo de Seguros VRA.</p>
-
-      <ul class="login-beneficios">
-        <li><i class="ti ti-bolt"></i><div><strong>Cotiza en minutos</strong><span>Prima calculada al instante con las tarifas vigentes.</span></div></li>
-        <li><i class="ti ti-users-group"></i><div><strong>Tu cartera en un solo lugar</strong><span>Clientes, cotizaciones y estados siempre a mano.</span></div></li>
-        <li><i class="ti ti-shield-check"></i><div><strong>Respaldo de Seguros VRA</strong><span>Acompañamiento en cada paso hasta la emisión.</span></div></li>
-      </ul>
-    </div>
-
     <figure class="login-foto">
       <img src="./img/banner-login.jpg" alt="Clientes de Seguros VRA recibiendo las llaves de su vehículo"/>
-      <figcaption>
-        <img src="./vra.png" alt="Seguros VRA"/>
-        <span>Protegemos lo que más importa</span>
-      </figcaption>
+      <img src="./vra.png" alt="Seguros VRA" class="logo-blanco login-marca-logo"/>
     </figure>
 
-    <div class="login-marca-pie">© <span id="anio-actual">2026</span> Seguros VRA · Todos los derechos reservados</div>
+    <div class="login-marca-cuerpo">
+      <span class="login-eyebrow">Programa de Distribuidores Autorizados</span>
+      <h1>Bienvenido al programa de Distribuidores Autorizados de Seguros VRA</h1>
+      <p>La plataforma donde nuestros aliados cotizan, gestionan a sus clientes y dan seguimiento a cada póliza.</p>
+
+      <ul class="login-beneficios">
+        <li><i class="ti ti-bolt"></i><span>Cotiza en minutos</span></li>
+        <li><i class="ti ti-users-group"></i><span>Tu cartera en un solo lugar</span></li>
+        <li><i class="ti ti-shield-check"></i><span>Respaldo de Seguros VRA</span></li>
+      </ul>
+    </div>
   </section>
 
   <!-- Acceso -->
@@ -73,27 +64,31 @@
       <label class="login-label" for="login-codigo">Código de distribuidor</label>
       <div class="input-icono">
         <i class="ti ti-lock"></i>
-        <input type="password" class="input-field" id="login-codigo" placeholder="••••••••" autocomplete="current-password" required/>
+        <input type="password" class="input-field" id="login-codigo" placeholder="Tu código" autocomplete="current-password" required/>
         <button type="button" class="input-ojo" id="btn-ver-codigo" aria-label="Mostrar código"><i class="ti ti-eye"></i></button>
       </div>
 
       <button type="submit" class="btn btn-primary btn-login">Ingresar <i class="ti ti-arrow-right"></i></button>
       <div id="login-alert" class="alert"></div>
 
-      <div class="login-separador"><span>¿Aún no eres distribuidor?</span></div>
+      <p class="login-ayuda"><i class="ti ti-help-circle"></i> ¿Olvidaste tu código? Pídeselo a tu ejecutivo de Seguros VRA.</p>
 
       <a class="login-unete" href="https://segurosvra.do" target="_blank" rel="noopener">
         <i class="ti ti-heart-handshake"></i>
         <div>
-          <strong>¿Quieres ser parte de nosotros?</strong>
-          <span>Conoce el programa y solicita ser distribuidor autorizado en segurosvra.do</span>
+          <strong>¿Aún no eres distribuidor?</strong>
+          <span>Conoce el programa y únete en segurosvra.do</span>
         </div>
-        <i class="ti ti-external-link"></i>
+        <i class="ti ti-arrow-up-right"></i>
       </a>
     </form>
+
+    <div class="login-pie">
+      <span><i class="ti ti-lock"></i> Conexión segura</span>
+      <span>© <span id="anio-actual">2026</span> Seguros VRA</span>
+    </div>
   </section>
 </div>
-
 <div class="app-shell" id="app-shell" style="display:none;">
   <aside class="sidebar">
     <div class="sidebar-logo">

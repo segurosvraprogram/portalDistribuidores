@@ -301,3 +301,93 @@ button.stat-card:hover { border-color: #b9d8ec; box-shadow: var(--shadow-md); tr
   .dash-hero-botones .btn { flex: 1 1 auto; }
 }
 .beneficios-title + .card-subtitle { margin-left: 0; }
+
+/* ═══════════════════════════════════════════════════════════════
+   INICIO DE SESIÓN
+   Izquierda: foto a todo el ancho (mide 800 px, así se ve nítida)
+   que se funde con el azul marino, y el mensaje del programa debajo.
+   Derecha: el formulario, sobrio y centrado.
+═══════════════════════════════════════════════════════════════ */
+.login-screen { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: var(--surface); }
+
+.login-marca {
+  position: sticky; top: 0; height: 100vh; padding: 0; display: flex; flex-direction: column;
+  background: var(--navy-800); overflow: hidden;
+}
+.login-marca::before, .login-marca::after { display: none; }
+
+.login-foto {
+  position: relative; margin: 0; max-width: none; flex: 0 1 auto; min-height: 0;
+  height: min(56vh, 600px); border-radius: 0; border: none; box-shadow: none; overflow: hidden;
+}
+.login-foto > img:first-child {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%;
+}
+/* Arriba se oscurece para que se lea el logo; abajo se funde con el azul */
+.login-foto::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(0, 26, 51, .55) 0%, rgba(0, 26, 51, 0) 28%),
+    linear-gradient(180deg, rgba(0, 35, 74, 0) 55%, var(--navy-800) 100%);
+}
+.login-foto > img.login-marca-logo { position: absolute; z-index: 1; top: 32px; left: 48px; right: auto; bottom: auto; height: 58px; width: auto; object-fit: contain; }
+
+.login-marca-cuerpo { position: relative; z-index: 1; margin: -36px 0 0; padding: 0 48px 44px; max-width: 640px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.login-eyebrow { background: none; border: none; padding: 0; color: #8fd5f5; font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.login-marca h1 { font-family: var(--titulo); font-size: clamp(28px, 2.7vw, 40px); font-weight: 600; line-height: 1.08; letter-spacing: -.01em; margin: 10px 0 14px; color: #fff; }
+.login-marca-cuerpo > p { font-size: 16px; line-height: 1.55; color: #c3d6ea; max-width: 520px; }
+
+.login-beneficios { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 24px; list-style: none; }
+.login-beneficios li { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; color: #e4eef8; }
+.login-beneficios i { width: 32px; height: 32px; border-radius: 9px; font-size: 17px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); color: #8fd5f5; }
+
+/* ─── Formulario ─── */
+.login-acceso { flex-direction: column; padding: 40px 40px 24px; }
+.login-card { margin: auto 0; max-width: 380px; }
+.login-card .login-card-logo { display: none; }
+.login-card h2 { font-family: var(--titulo); font-size: 32px; font-weight: 600; color: var(--navy-700); letter-spacing: -.01em; margin-bottom: 8px; }
+.login-card > p { font-size: 15px; color: var(--txt2); margin-bottom: 28px; }
+.login-label { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; }
+.input-icono { margin-bottom: 18px; }
+.input-icono > i { left: 15px; font-size: 18px; color: #8392a3; }
+.login-card .input-icono .input-field { height: 50px; padding-left: 44px; font-size: 15px; border-radius: 12px; background: var(--surface); }
+.input-ojo { width: 38px; height: 38px; font-size: 18px; border-radius: 10px; }
+.btn-login { height: 52px; margin-top: 8px; border-radius: 12px; font-size: 15.5px; font-weight: 600; }
+.btn-login i { transition: transform .15s; }
+.btn-login:hover i { transform: translateX(3px); }
+
+.login-ayuda { display: flex; align-items: flex-start; gap: 7px; margin: 16px 0 28px; font-size: 13.5px; color: var(--txt2); line-height: 1.45; }
+.login-ayuda i { font-size: 16px; color: #8392a3; margin-top: 1px; }
+
+.login-unete { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface2); }
+.login-unete:hover { border-color: #b9d8ec; background: #f3f9fd; transform: none; box-shadow: none; }
+.login-unete > i:first-child { width: 42px; height: 42px; border-radius: 12px; background: #e8f4fb; color: var(--blue); font-size: 21px; }
+.login-unete strong { font-size: 14.5px; font-weight: 600; }
+.login-unete span { font-size: 13px; }
+.login-unete > i:last-child { font-size: 18px; color: var(--blue); }
+
+.login-pie { width: 100%; max-width: 380px; display: flex; justify-content: space-between; gap: 12px; margin-top: 28px; font-size: 12.5px; color: var(--txt2); }
+.login-pie i { font-size: 14px; vertical-align: -2px; }
+
+/* Laptops bajas: la foto cede espacio al mensaje */
+@media (max-height: 800px) and (min-width: 981px) {
+  .login-foto { height: 46vh; }
+  .login-beneficios { display: flex; margin-top: 18px; }
+  .login-beneficios span { display: inline; }
+}
+
+/* ─── Celular y tableta: foto arriba, formulario debajo ─── */
+@media (max-width: 980px) {
+  .login-screen { grid-template-columns: 1fr; }
+  .login-marca { position: relative; height: auto; }
+  .login-foto { height: 220px; }
+  .login-foto > img.login-marca-logo { top: 20px; left: 22px; height: 40px; }
+  .login-marca-cuerpo { margin-top: -28px; padding: 0 22px 28px; }
+  .login-marca h1 { font-size: 26px; }
+  .login-marca-cuerpo > p { font-size: 15px; }
+  .login-beneficios { display: none; }
+  .login-acceso { padding: 28px 22px 24px; }
+  .login-card { margin: 0; max-width: none; }
+  .login-card h2 { font-size: 26px; }
+  .login-pie { max-width: none; }
+}
