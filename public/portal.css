@@ -42,11 +42,9 @@ body { -webkit-font-smoothing: antialiased; }
 .login-marca::before { width: 720px; height: 460px; right: -260px; top: -140px; transform: rotate(-18deg); }
 .login-marca::after  { width: 560px; height: 520px; left: -240px; bottom: -260px; transform: rotate(28deg); border-color: rgba(127, 211, 247, .10); }
 
-.login-marca-top, .login-marca-cuerpo, .login-marca-pie, .login-ilustracion { position: relative; z-index: 1; }
+.login-marca-top, .login-marca-cuerpo, .login-marca-pie { position: relative; z-index: 1; }
 .login-marca-logo { height: 60px; width: auto; }
 .login-marca { height: 100vh; position: sticky; top: 0; }
-/* Solo hay espacio para la ilustración en pantallas altas */
-@media (max-height: 820px) { .login-ilustracion { display: none; } }
 
 .login-marca-cuerpo { margin-top: 56px; max-width: 540px; }
 .login-eyebrow {
@@ -75,11 +73,28 @@ body { -webkit-font-smoothing: antialiased; }
 .login-beneficios strong { display: block; font-size: .9rem; }
 .login-beneficios span { font-size: .8rem; color: #a9c3dc; }
 
-.login-ilustracion {
-  position: absolute !important; z-index: 0 !important; right: 32px; bottom: 44px;
-  height: min(32vh, 300px); width: auto;
-  filter: drop-shadow(0 20px 40px rgba(0, 0, 0, .25));
+/* Foto del banner de segurosvra.do, enmarcada (mide 800 px: a pantalla completa se vería borrosa) */
+.login-foto {
+  position: relative; z-index: 1; margin: 28px 0 0; max-width: 560px; flex-shrink: 0;
+  border-radius: 18px; overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .14);
 }
+.login-foto > img {
+  display: block; width: 100%; height: min(30vh, 290px); object-fit: cover; object-position: 50% 40%;
+}
+.login-foto::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 50%, rgba(0, 26, 51, .78) 100%);
+}
+.login-foto figcaption {
+  position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 14px;
+  display: flex; align-items: center; gap: 12px;
+}
+.login-foto figcaption img {
+  height: 40px; width: auto; padding: 7px 10px; border-radius: 10px;
+  background: rgba(255, 255, 255, .95); box-shadow: 0 4px 14px rgba(0, 0, 0, .2);
+}
+.login-foto figcaption span { font-size: .86rem; font-weight: 700; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .4); }
 .login-marca-pie { margin-top: auto; padding-top: 20px; font-size: .72rem; color: #7f9cbb; }
 
 .login-acceso {
@@ -131,13 +146,30 @@ body { -webkit-font-smoothing: antialiased; }
 .login-unete strong { display: block; font-size: .9rem; color: var(--navy-700); }
 .login-unete span { font-size: .78rem; color: var(--txt2); line-height: 1.4; }
 
+/* Pantallas bajas (laptops): se compactan los beneficios para que la foto quepa */
+@media (max-height: 860px) and (min-width: 981px) {
+  .login-marca { padding-top: 30px; padding-bottom: 28px; }
+  .login-marca-cuerpo { margin-top: 30px; }
+  .login-beneficios { margin-top: 18px; gap: 10px; }
+  .login-beneficios span { display: none; }
+  .login-beneficios i { width: 32px; height: 32px; font-size: 1rem; }
+  .login-beneficios li { align-items: center; }
+}
+/* Laptops de 768 px de alto: la foto tiene prioridad sobre la lista de beneficios */
+@media (max-height: 800px) and (min-width: 981px) {
+  .login-beneficios { display: none; }
+  .login-foto > img { height: min(36vh, 290px); }
+}
+
 @media (max-width: 980px) {
   .login-screen { grid-template-columns: 1fr; }
   .login-marca { padding: 28px 24px 32px; height: auto; position: relative; }
   .login-marca-logo { height: 46px; }
   .login-marca-cuerpo { margin-top: 26px; }
   .login-marca h1 { font-size: 1.55rem; }
-  .login-beneficios, .login-ilustracion, .login-marca-pie { display: none; }
+  .login-beneficios, .login-marca-pie { display: none; }
+  .login-foto { margin-top: 22px; }
+  .login-foto > img { height: 190px; }
   .login-acceso { padding: 32px 22px 48px; }
   .login-card .login-card-logo { display: none; }
 }
