@@ -84,6 +84,27 @@ function marcarErrores(contenedor, errores = {}) {
   });
 }
 
+/* Ventana de confirmación con el diseño del portal (en vez de confirm()).
+   Devuelve una promesa: true si acepta, false si cancela. */
+function confirmar(texto, { titulo = "¿Continuar?", aceptar = "Aceptar" } = {}) {
+  return new Promise(resolver => {
+    $("confirmar-titulo").textContent = titulo;
+    $("confirmar-texto").textContent = texto;
+    $("confirmar-si").textContent = aceptar;
+    const overlay = $("modal-confirmar");
+    const cerrar = valor => {
+      overlay.classList.remove("active");
+      $("confirmar-si").onclick = $("confirmar-no").onclick = overlay.onclick = null;
+      resolver(valor);
+    };
+    $("confirmar-si").onclick = () => cerrar(true);
+    $("confirmar-no").onclick = () => cerrar(false);
+    overlay.onclick = ev => { if (ev.target === overlay) cerrar(false); };
+    overlay.classList.add("active");
+    $("confirmar-si").focus();
+  });
+}
+
 function vacio(msg, icono = "ti-inbox") {
   return `<div class="empty-state"><i class="ti ${icono}"></i>${msg}</div>`;
 }
@@ -115,6 +136,9 @@ let beneficiosElegidos = new Set();
 ═══════════════════════════════════════════════ */
 function mostrarLogin() {
   usuario = null;
+  // Si la sesión venció con una ventana abierta, que no quede encima del login
+  document.querySelectorAll(".overlay.active").forEach(o => o.classList.remove("active"));
+  emitir = null;
   $("app-shell").style.display = "none";
   $("login-screen").style.display = "";   // el CSS decide (grilla de 2 columnas / 1 en celular)
 }
@@ -158,7 +182,12 @@ async function login(ev) {
 async function logout() {
   await api("/logout", { metodo: "POST" }).catch(() => {});
   $("dropdown-menu").classList.remove("show");
+  // Que no queden datos del usuario anterior en pantalla (equipo compartido)
   clienteActual = null;
+  cotizaciones = [];
+  clientes = [];
+  ["dash-recientes", "historial-lista", "clientes-lista", "nueva-clientes-lista"].forEach(id => $(id).innerHTML = "");
+  ["alert-historial", "alert-nueva"].forEach(id => limpiarAlerta($(id)));
   mostrarLogin();
 }
 
@@ -210,10 +239,16 @@ function itemCotizacion(c, { acciones = false } = {}) {
   </div>`;
 }
 
+const listaParaEmitir = c => Reglas.puedeProcederAEmitir(c.tipoSeguro, c.estado);
+const FILTRO_POR_EMITIR = "__por_emitir";
+
 function renderDashboard() {
   const hace7 = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const semana = cotizaciones.filter(c => (c.fecha || "") >= hace7).length;
   $("stat-total").textContent = cotizaciones.length;
-  $("stat-semana").textContent = cotizaciones.filter(c => (c.fecha || "") >= hace7).length;
+  $("stat-semana").textContent = `${semana} esta semana`;
+  $("stat-por-emitir").textContent = cotizaciones.filter(listaParaEmitir).length;
+  $("stat-revision").textContent = cotizaciones.filter(c => c.estado === ESTADOS.EN_REVISION).length;
   $("stat-clientes").textContent = clientes.length;
   const recientes = cotizaciones.slice(0, 5);
   $("dash-recientes").innerHTML = recientes.length ? recientes.map(c => itemCotizacion(c)).join("") : vacio("Aún no hay cotizaciones.");
@@ -222,16 +257,18 @@ function renderDashboard() {
 /* ═══════════════════════════════════════════════
    COTIZACIONES (historial)
 ═══════════════════════════════════════════════ */
-function renderHistorial() {
+// estadoForzado: para abrir la lista ya filtrada (desde las tarjetas del inicio)
+function renderHistorial(estadoForzado) {
   const sel = $("hist-estado");
-  const actual = sel.value;
-  const estados = [...new Set(cotizaciones.map(c => c.estado))];
-  sel.innerHTML = `<option value="">Todos los estados</option>` + estados.map(e => `<option>${escapar(e)}</option>`).join("");
-  sel.value = estados.includes(actual) ? actual : "";
+  const actual = typeof estadoForzado === "string" ? estadoForzado : sel.value;
+  const estados = [...new Set([...cotizaciones.map(c => c.estado), ...(actual && actual !== FILTRO_POR_EMITIR ? [actual] : [])])];
+  sel.innerHTML = `<option value="">Todos los estados</option><option value="${FILTRO_POR_EMITIR}">Listas para emitir</option>` +
+    estados.map(e => `<option>${escapar(e)}</option>`).join("");
+  sel.value = actual === FILTRO_POR_EMITIR || estados.includes(actual) ? actual : "";
 
   const q = $("hist-buscar").value.trim().toLowerCase();
   const lista = cotizaciones.filter(c =>
-    (!sel.value || c.estado === sel.value) &&
+    (!sel.value || (sel.value === FILTRO_POR_EMITIR ? listaParaEmitir(c) : c.estado === sel.value)) &&
     (!q || [c.cliente, c.numero, c.marca, c.modelo].join(" ").toLowerCase().includes(q)));
 
   $("historial-lista").innerHTML = lista.length
@@ -241,15 +278,22 @@ function renderHistorial() {
 
 async function enviarACotizar(id) {
   const c = cotizaciones.find(x => x.id === id);
-  if (!c || !confirm(`¿Enviar la cotización de ${c.cliente} (${c.marca} ${c.modelo}) para que sea cotizada con las aseguradoras?`)) return;
+  if (!c) return;
+  const ok = await confirmar(
+    `VRA cotizará el vehículo de ${c.cliente || "este cliente"} (${[c.marca, c.modelo, c.anio].filter(Boolean).join(" ")}) con las aseguradoras. Cuando esté listo, la cotización pasará a "Cotizado" y podrás proceder a emitir.`,
+    { titulo: "Enviar a cotizar", aceptar: "Enviar a cotizar" });
+  if (!ok) return;
   mostrarCargando("Enviando a cotizar...");
   try {
     const actualizada = await api(`/cotizaciones/${encodeURIComponent(id)}/enviar-a-cotizar`, { metodo: "POST" });
     Object.assign(c, actualizada);
     renderHistorial();
     renderDashboard();
+    if ($("cotizacion-guardada").style.display === "block") switchView("historial");
+    alerta($("alert-historial"), `Listo: la cotización ${c.numero} se envió a cotizar con las aseguradoras.`, "ok");
   } catch (e) {
-    alert(e.message);
+    switchView("historial");
+    alerta($("alert-historial"), e.message, "err");
   } finally {
     ocultarCargando();
   }
@@ -481,28 +525,42 @@ async function enviarEmitir(ev) {
 /* ═══════════════════════════════════════════════
    CLIENTES
 ═══════════════════════════════════════════════ */
-function renderClientes() {
-  const q = $("clientes-buscar").value.trim().toLowerCase();
+function filtrarClientes(texto) {
+  const q = texto.trim().toLowerCase();
   const qDigitos = q.replace(/\D/g, "");
-  const lista = clientes.filter(c => !q
+  return clientes.filter(c => !q
     || c.nombre.toLowerCase().includes(q)
     || (qDigitos && (c.cedula.replace(/\D/g, "").includes(qDigitos) || c.telefono.replace(/\D/g, "").includes(qDigitos))));
+}
 
+function filaCliente(c) {
+  const n = cotizaciones.filter(x => x.contactoId === c.id).length;
+  return `<div class="hist-item" style="cursor:default;">
+    <div class="hist-main">
+      <div class="hist-name">${escapar(c.nombre || "Sin nombre")}</div>
+      <div class="hist-sub">${escapar([formatoCedula(c.cedula), formatoTelefono(c.telefono), c.correo].filter(Boolean).join(" · "))}</div>
+      <div class="hist-sub">${n} cotizaci${n === 1 ? "ón" : "ones"}${c.correo ? "" : ` · <span style="color:var(--err);">sin correo</span>`}</div>
+    </div>
+    <div class="hist-meta">
+      <button class="btn btn-primary btn-accion-lista" data-cotizar-cliente="${escapar(c.id)}"><i class="ti ti-file-plus"></i> Cotizar</button>
+    </div>
+  </div>`;
+}
+
+function renderClientes() {
+  const lista = filtrarClientes($("clientes-buscar").value);
   $("clientes-lista").innerHTML = lista.length
-    ? lista.map(c => {
-        const n = cotizaciones.filter(x => x.contactoId === c.id).length;
-        return `<div class="hist-item" style="cursor:default;">
-          <div class="hist-main">
-            <div class="hist-name">${escapar(c.nombre || "Sin nombre")}</div>
-            <div class="hist-sub">${escapar([c.cedula, formatoTelefono(c.telefono), c.correo].filter(Boolean).join(" · "))}</div>
-            <div class="hist-sub">${n} cotizaci${n === 1 ? "ón" : "ones"}</div>
-          </div>
-          <div class="hist-meta">
-            <button class="btn btn-primary" style="padding:8px 14px;font-size:.78rem;" data-cotizar-cliente="${escapar(c.id)}"><i class="ti ti-file-plus"></i> Cotizar</button>
-          </div>
-        </div>`;
-      }).join("")
+    ? lista.map(filaCliente).join("")
     : vacio(clientes.length ? "Ningún cliente coincide con la búsqueda." : "Aún no hay clientes. Crea el primero con «Nuevo cliente».", "ti-users");
+}
+
+/* Selector de cliente dentro de "Nueva cotización" (los 6 más recientes o los que coinciden) */
+function renderSelectorCliente() {
+  const texto = $("nueva-buscar-cliente").value;
+  const lista = texto.trim() ? filtrarClientes(texto) : [...clientes].sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
+  $("nueva-clientes-lista").innerHTML = lista.length
+    ? lista.slice(0, 6).map(filaCliente).join("") + (lista.length > 6 ? `<div class="hist-sub" style="text-align:center;margin-top:8px;">Y ${lista.length - 6} más: escribe para buscar.</div>` : "")
+    : vacio(clientes.length ? "Ningún cliente coincide. Puedes registrarlo con «Nuevo cliente»." : "Aún no tienes clientes. Registra el primero con «Nuevo cliente».", "ti-users");
 }
 
 function abrirNuevoCliente() {
@@ -625,7 +683,9 @@ function actualizarVistaNueva() {
   $("form-cotizacion").style.display = hay ? "block" : "none";
   if (hay) {
     $("cliente-sel-nombre").textContent = clienteActual.nombre;
-    $("cliente-sel-cedula").textContent = clienteActual.cedula || "—";
+    $("cliente-sel-cedula").textContent = formatoCedula(clienteActual.cedula) || "—";
+  } else {
+    renderSelectorCliente();
   }
 }
 
@@ -795,10 +855,22 @@ function mostrarCotizacionGuardada(r) {
             r.beneficios.map(b => `<div class="prima-line"><span>${escapar(b.nombre)}</span><span>+ ${formatoRD(b.monto)}</span></div>`).join("")}
       </div>
     </div>
-    ${r.requiereInspeccion ? `<p class="card-subtitle" style="margin-top:14px;"><i class="ti ti-camera"></i> Este seguro requiere inspección del vehículo antes de emitir.</p>` : ""}
+    <div class="siguiente-paso">
+      <i class="ti ti-${esFull ? "send" : "file-certificate"}"></i>
+      <div>
+        <strong>Siguiente paso</strong>
+        <span>${esFull
+          ? "Envíala a cotizar: VRA consulta a las aseguradoras y, cuando esté en «Cotizado», procedes a emitir."
+          : r.requiereInspeccion
+            ? "Proceder a emitir: sube las 14 fotos de inspección del vehículo y los documentos del cliente."
+            : "Proceder a emitir: sube la matrícula, la licencia y la cédula del cliente."}</span>
+      </div>
+    </div>
     <div class="form-actions" style="margin-top:16px;">
-      <button class="btn btn-secondary" data-ir="historial"><i class="ti ti-list-details"></i> Ver cotizaciones</button>
-      <button class="btn btn-primary" id="btn-otra-cotizacion"><i class="ti ti-plus"></i> Otra cotización para este cliente</button>
+      <button class="btn btn-secondary" id="btn-otra-cotizacion"><i class="ti ti-plus"></i> Otra cotización</button>
+      ${esFull
+        ? `<button class="btn btn-primary" data-enviar-a-cotizar="${escapar(r.id)}"><i class="ti ti-send"></i> Enviar a cotizar</button>`
+        : `<button class="btn btn-primary" data-emitir="${escapar(r.id)}"><i class="ti ti-file-certificate"></i> Proceder a emitir</button>`}
     </div>`;
   $("btn-otra-cotizacion").addEventListener("click", () => { limpiarFormulario(); actualizarVistaNueva(); });
   card.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -864,6 +936,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("dropdown-menu").classList.remove("show");
     const ir = ev.target.closest("[data-ir]");
     if (ir) { ev.preventDefault(); switchView(ir.dataset.ir); return; }
+    const irEstado = ev.target.closest("[data-ir-estado]");
+    if (irEstado) {
+      $("hist-buscar").value = "";
+      renderHistorial(irEstado.dataset.irEstado === "por-emitir" ? FILTRO_POR_EMITIR : irEstado.dataset.irEstado);
+      switchView("historial");
+      return;
+    }
     const cotizar = ev.target.closest("[data-cotizar-cliente]");
     if (cotizar) { cotizarParaCliente(cotizar.dataset.cotizarCliente); return; }
     const enviar = ev.target.closest("[data-enviar-a-cotizar]");
@@ -924,6 +1003,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Nuevo cliente
   $("btn-nuevo-cliente").addEventListener("click", abrirNuevoCliente);
+  $("btn-nuevo-cliente-2").addEventListener("click", abrirNuevoCliente);
+  $("nueva-buscar-cliente").addEventListener("input", renderSelectorCliente);
+  $("btn-cambiar-cliente").addEventListener("click", () => {
+    clienteActual = null;
+    $("nueva-buscar-cliente").value = "";
+    limpiarFormulario();
+    actualizarVistaNueva();
+    $("nueva-buscar-cliente").focus();
+  });
   $("btn-cerrar-cliente").addEventListener("click", cerrarNuevoCliente);
   $("modal-cliente").addEventListener("click", ev => { if (ev.target.id === "modal-cliente") cerrarNuevoCliente(); });
   $("form-cliente").addEventListener("submit", guardarNuevoCliente);

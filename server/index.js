@@ -80,6 +80,10 @@ app.use((err, req, res, next) => {
   if (err.status === 400 || err.type === "entity.parse.failed") {
     return res.status(400).json({ error: err instanceof zoho.DatoInvalido ? err.message : "Petición inválida." });
   }
+  // Otros errores del que hace la petición (p. ej. 413: demasiado grande)
+  if (err.status >= 401 && err.status < 500) {
+    return res.status(err.status).json({ error: err.status === 413 ? "La petición es demasiado grande." : "Petición inválida." });
+  }
   console.error(err.message, err.detalle ? JSON.stringify(err.detalle) : "");
   const status = err instanceof zoho.ZohoError ? 502 : 500;
   res.status(status).json({

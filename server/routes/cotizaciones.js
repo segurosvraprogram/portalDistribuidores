@@ -78,6 +78,17 @@ async function obtenerDelUsuario(id, usuario) {
   return usuario.esAdmin || c.vendedorId === usuario.id ? c : null;
 }
 
+/* COT-AAMMDD-XXXX tiene solo 9,000 combinaciones por día: con varios
+   distribuidores cotizando se repetiría. Se verifica en Zoho que no exista. */
+async function numeroCotizacionLibre() {
+  for (let intento = 0; intento < 5; intento++) {
+    const numero = numeroCotizacion();
+    const [existe] = await zoho.getRecords(REPORTE, { criteria: `${F.numero} == ${zoho.textoCriterio(numero)}`, maxRegistros: 1 });
+    if (!existe) return numero;
+  }
+  throw new Error("No se pudo generar un número de cotización único.");
+}
+
 router.get("/", async (req, res) => {
   const criteria = req.usuario.esAdmin ? undefined : `${F.vendedor} == ${zoho.idCriterio(req.usuario.id)}`;
   const lista = (await zoho.getRecords(REPORTE, { criteria })).map(mapear);
@@ -108,7 +119,7 @@ router.post("/", async (req, res) => {
     tipoSeguroId: tipoSeguro.id, tipoVehiculoId: tipoVehiculo.id, cilindraje: b.cilindraje, beneficios: beneficiosValidos,
   });
 
-  const numero = numeroCotizacion();
+  const numero = await numeroCotizacionLibre();
   const data = {
     [F.cliente]: nombreZoho(contacto.nombre),
     [F.telefono]: contacto.telefono ? `+1 ${contacto.telefono}` : "",
@@ -204,16 +215,23 @@ async function enLotes(tareas, n) {
   return resultados;
 }
 
+// Cotizaciones que se están enviando ahora mismo: evita que un doble clic
+// (o dos pestañas) suba los mismos archivos dos veces.
+const enviando = new Set();
+
 // Antes de recibir los archivos: que la cotización exista, sea suya y esté en un estado válido
 async function verificarParaEmitir(req, res, next) {
   const c = await obtenerDelUsuario(req.params.id, req.usuario);
   if (!c) return res.status(404).json({ error: "Cotización no encontrada." });
+  if (enviando.has(c.id)) return res.status(409).json({ error: "Esta cotización ya se está enviando. Espera a que termine." });
   if (!Reglas.puedeProcederAEmitir(c.tipoSeguro, c.estado)) {
     return res.status(400).json({ error: Reglas.esSeguroFull(c.tipoSeguro) && c.estado !== ESTADOS.COTIZADO
       ? "El seguro Full se emite cuando VRA lo haya cotizado (estado \"Cotizado\")."
       : `La cotización está en "${c.estado}".` });
   }
   req.cotizacion = c;
+  enviando.add(c.id);
+  res.on("close", () => enviando.delete(c.id));   // se libera al terminar (bien, mal o si se corta)
   next();
 }
 

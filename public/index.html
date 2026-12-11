@@ -136,7 +136,7 @@
               <span id="menu-correo">—</span>
             </div>
             <a class="dropdown-item" href="https://segurosvra.do" target="_blank" rel="noopener"><i class="ti ti-world"></i> segurosvra.do</a>
-            <div class="dropdown-item" id="btn-logout"><i class="ti ti-logout"></i> Cerrar sesión</div>
+            <button type="button" class="dropdown-item" id="btn-logout"><i class="ti ti-logout"></i> Cerrar sesión</button>
           </div>
         </div>
       </div>
@@ -153,10 +153,11 @@
           <button class="btn btn-hero" data-ir="nueva"><i class="ti ti-file-plus"></i> Nueva cotización</button>
         </div>
 
-        <div class="stat-grid">
-          <div class="stat-card"><div class="stat-icono azul"><i class="ti ti-file-text"></i></div><div><div class="stat-num" id="stat-total">0</div><div class="stat-label">Cotizaciones totales</div></div></div>
-          <div class="stat-card"><div class="stat-icono celeste"><i class="ti ti-calendar-week"></i></div><div><div class="stat-num" id="stat-semana">0</div><div class="stat-label">Últimos 7 días</div></div></div>
-          <div class="stat-card"><div class="stat-icono verde"><i class="ti ti-users"></i></div><div><div class="stat-num" id="stat-clientes">0</div><div class="stat-label">Clientes</div></div></div>
+        <div class="stat-grid stat-grid-4">
+          <button class="stat-card" data-ir="historial"><div class="stat-icono azul"><i class="ti ti-file-text"></i></div><div><div class="stat-num" id="stat-total">0</div><div class="stat-label">Cotizaciones</div><div class="stat-extra" id="stat-semana">0 esta semana</div></div></button>
+          <button class="stat-card" data-ir-estado="por-emitir"><div class="stat-icono naranja"><i class="ti ti-file-certificate"></i></div><div><div class="stat-num" id="stat-por-emitir">0</div><div class="stat-label">Listas para emitir</div></div></button>
+          <button class="stat-card" data-ir-estado="En revisión"><div class="stat-icono celeste"><i class="ti ti-clock-hour-4"></i></div><div><div class="stat-num" id="stat-revision">0</div><div class="stat-label">En revisión por VRA</div></div></button>
+          <button class="stat-card" data-ir="clientes"><div class="stat-icono verde"><i class="ti ti-users"></i></div><div><div class="stat-num" id="stat-clientes">0</div><div class="stat-label">Clientes</div></div></button>
         </div>
 
         <div class="dash-grid">
@@ -188,10 +189,14 @@
       <section class="view-panel" data-view-panel="nueva">
         <div id="alert-nueva" class="alert"></div>
 
-        <div class="empty-state" id="nueva-sin-cliente">
-          <i class="ti ti-user-plus"></i>
-          Primero selecciona o crea un cliente en la pestaña Clientes.
-          <div style="margin-top:14px;"><button class="btn btn-primary" data-ir="clientes"><i class="ti ti-users"></i> Ir a Clientes</button></div>
+        <div class="card" id="nueva-sin-cliente">
+          <div class="card-title"><i class="ti ti-user-search"></i> ¿A quién vas a cotizar?</div>
+          <div class="card-subtitle">Busca un cliente que ya registraste o crea uno nuevo.</div>
+          <div class="hist-toolbar">
+            <input type="text" class="input-field" id="nueva-buscar-cliente" placeholder="Nombre, cédula o teléfono..." autocomplete="off"/>
+            <button type="button" class="btn btn-primary" id="btn-nuevo-cliente-2"><i class="ti ti-user-plus"></i> Nuevo cliente</button>
+          </div>
+          <div id="nueva-clientes-lista"></div>
         </div>
 
         <form id="form-cotizacion" novalidate style="display:none;">
@@ -202,7 +207,7 @@
                 <div class="hist-name" id="cliente-sel-nombre">—</div>
                 <div class="hist-sub">Cédula: <span id="cliente-sel-cedula">—</span></div>
               </div>
-              <button type="button" class="btn btn-secondary" data-ir="clientes"><i class="ti ti-switch-horizontal"></i> Cambiar cliente</button>
+              <button type="button" class="btn btn-secondary" id="btn-cambiar-cliente"><i class="ti ti-switch-horizontal"></i> Cambiar cliente</button>
             </div>
           </div>
 
@@ -378,6 +383,19 @@
       <button type="submit" class="btn btn-primary" id="btn-guardar-cliente">Guardar y cotizar</button>
     </div>
   </form>
+</div>
+
+<!-- ══════════ MODAL: CONFIRMAR ══════════ -->
+<div class="overlay" id="modal-confirmar">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="confirmar-titulo">
+    <div class="confirmar-icono"><i class="ti ti-help-circle"></i></div>
+    <div class="confirmar-titulo" id="confirmar-titulo"></div>
+    <p class="confirmar-texto" id="confirmar-texto"></p>
+    <div class="form-actions">
+      <button type="button" class="btn btn-secondary" id="confirmar-no">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="confirmar-si">Aceptar</button>
+    </div>
+  </div>
 </div>
 
 <!-- ══════════ MODAL: PROCEDER A EMITIR ══════════ -->
