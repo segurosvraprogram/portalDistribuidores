@@ -236,6 +236,7 @@ function itemCotizacion(c, { acciones = false } = {}) {
     </div>`;
 
   return `<div class="hist-item" style="cursor:default;">
+    <div class="hist-avatar ${Reglas.esSeguroFull(c.tipoSeguro) ? "full" : ""}" aria-hidden="true">${c.cliente ? escapar(iniciales(c.cliente)) : `<i class="ti ti-user"></i>`}</div>
     <div class="hist-main">
       <div class="hist-name">${escapar(c.cliente || "Sin nombre")}</div>
       <div class="hist-sub">${escapar([c.marca, c.modelo, c.anio].filter(Boolean).join(" "))}${c.tipoVehiculo ? " · " + escapar(c.tipoVehiculo) : ""}</div>
@@ -296,6 +297,16 @@ function renderDashboard() {
   $("aviso-pendientes-texto").textContent = pendientes === 1 ? "cotización pendiente de pago" : "cotizaciones pendientes de pago";
   $("aviso-pagadas-num").textContent = pagadas;
   $("aviso-pagadas-texto").textContent = pagadas === 1 ? "cotización con pago procesado" : "cotizaciones con pago procesado";
+
+  // Resumen del día en el saludo: lo que el distribuidor tiene que atender
+  const porEmitir = cotizaciones.filter(listaParaEmitir).length;
+  const partes = [];
+  if (porEmitir) partes.push(`${porEmitir} ${porEmitir === 1 ? "cotización lista" : "cotizaciones listas"} para emitir`);
+  if (pendientes) partes.push(`${pendientes} ${pendientes === 1 ? "pago pendiente" : "pagos pendientes"}`);
+  $("dash-resumen").textContent = partes.length
+    ? `Tienes ${partes.join(" y ")}.`
+    : cotizaciones.length ? "Todo al día. Cotiza, da seguimiento a tus clientes y acompáñalos hasta la emisión de su póliza."
+    : "Empieza registrando a tu primer cliente y cotízale en menos de un minuto.";
 
   const recientes = cotizaciones.slice(0, 5);
   $("dash-recientes").innerHTML = recientes.length ? recientes.map(c => itemCotizacion(c)).join("") : vacio("Aún no hay cotizaciones.");
@@ -698,6 +709,7 @@ function filtrarClientes(texto) {
 function filaCliente(c) {
   const n = cotizaciones.filter(x => x.contactoId === c.id).length;
   return `<div class="hist-item" style="cursor:default;">
+    <div class="hist-avatar cliente" aria-hidden="true">${c.nombre ? escapar(iniciales(c.nombre)) : `<i class="ti ti-user"></i>`}</div>
     <div class="hist-main">
       <div class="hist-name">${escapar(c.nombre || "Sin nombre")}</div>
       <div class="hist-sub">${escapar([formatoCedula(c.cedula), formatoTelefono(c.telefono), c.correo].filter(Boolean).join(" · "))}</div>

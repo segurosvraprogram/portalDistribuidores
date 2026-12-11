@@ -6,10 +6,11 @@
 <title>Seguros VRA — Portal Distribuidores</title>
 <link rel="icon" href="./vra.png"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.24.0/dist/tabler-icons.min.css"/>
 <link rel="stylesheet" href="./style.css"/>
 <link rel="stylesheet" href="./portal.css"/>
+<link rel="stylesheet" href="./tema.css"/>
 <meta name="theme-color" content="#003366"/>
 <meta name="description" content="Portal del programa de Distribuidores Autorizados de Seguros VRA."/>
 <script src="./reglas.js" defer></script>
@@ -148,9 +149,13 @@
           <div class="dash-hero-texto">
             <span class="dash-eyebrow">Programa de Distribuidores Autorizados</span>
             <h2><span id="dash-saludo">Hola</span>, <span id="dash-nombre">distribuidor</span></h2>
-            <p>Cotiza, da seguimiento a tus clientes y acompáñalos hasta la emisión de su póliza.</p>
+            <p id="dash-resumen">Cotiza, da seguimiento a tus clientes y acompáñalos hasta la emisión de su póliza.</p>
+            <div class="dash-hero-botones">
+              <button class="btn btn-hero" data-ir="nueva"><i class="ti ti-file-plus"></i> Nueva cotización</button>
+              <button class="btn btn-hero-sec" data-ir="historial"><i class="ti ti-list-details"></i> Ver cotizaciones</button>
+            </div>
           </div>
-          <button class="btn btn-hero" data-ir="nueva"><i class="ti ti-file-plus"></i> Nueva cotización</button>
+          <figure class="dash-hero-foto" aria-hidden="true"><img src="./img/banner-login.jpg" alt=""/></figure>
         </div>
 
         <div class="stat-grid stat-grid-4">
