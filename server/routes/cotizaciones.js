@@ -94,6 +94,8 @@ function mapear(r) {
     pagoId: pago?.id || null,
     pagoEstado: pago?.estado || "",
     pagado: pago?.pagado === true,
+    // "pagado" | "pendiente" | "vencido" | "anulado" ("" si no hay link)
+    estadoPago: !linkDeCampo(r[F.linkPago]) ? "" : pago?.pagado === true ? "pagado" : (pago?.estadoPago || "pendiente"),
     pagoVerificadoEn: pago?.verificadoEn || null,
     vendedorId: Reglas.idDe(r[F.vendedor]),
   };
@@ -358,11 +360,15 @@ function marcarEnlaceConDemora(id) {
   }, ENLACE_PAGO_DEMORA_MS).unref();
 }
 
+// Ya no sirve: se puede generar uno nuevo
+const LINK_MUERTO = new Set(["vencido", "anulado"]);
+
 router.post("/:id/link-pago", limiteLinks, async (req, res) => {
   if (!cobros.cobrosConfigurado()) return res.status(503).json({ error: "Los links de pago no están configurados en el servidor (COBROS_API_KEY)." });
-  const c = await obtenerDelUsuario(req.params.id, req.usuario);
-  if (!c) return res.status(404).json({ error: "Cotización no encontrada." });
-  if (c.linkPago) return res.json({ ...c, yaExistia: true });
+  const r = await zoho.getRecordById(REPORTE, zoho.idCriterio(req.params.id));
+  const c = r && mapear(r);
+  if (!c || !(req.usuario.esAdmin || c.vendedorId === req.usuario.id)) return res.status(404).json({ error: "Cotización no encontrada." });
+  if (c.linkPago && !LINK_MUERTO.has(c.estadoPago)) return res.json({ ...c, yaExistia: true });
   if (!Reglas.puedeGenerarLinkPago(c.tipoSeguro, c.estado, c.prima)) {
     return res.status(400).json({ error: Reglas.esSeguroFull(c.tipoSeguro)
       ? "El link de pago del Full se genera cuando VRA lo haya cotizado y tenga prima."
@@ -388,9 +394,12 @@ router.post("/:id/link-pago", limiteLinks, async (req, res) => {
     return res.status(502).json({ error: `No se pudo generar el link de pago: ${e.message}` });
   }
 
+  const anterior = leerRespuestaPago(r[F.respuestaPago]);
   const guardado = {
-    id: link.id, url: link.url, estado: link.estado, pagado: link.pagado,
+    id: link.id, url: link.url, estado: link.estado, estadoPago: link.estadoPago, pagado: link.pagado,
     monto, itbis, creadoEn: new Date().toISOString(), respuestaCreacion: link.respuesta,
+    // Si reemplaza un link vencido/anulado, se guarda el anterior para el historial
+    ...(anterior?.id ? { linkAnterior: { id: anterior.id, url: anterior.url, estadoPago: anterior.estadoPago } } : {}),
   };
   try {
     await zoho.updateRecord(REPORTE, c.id, { [F.linkPago]: link.url, [F.respuestaPago]: respuestaParaZoho(guardado) });
@@ -400,8 +409,36 @@ router.post("/:id/link-pago", limiteLinks, async (req, res) => {
     return res.status(502).json({ error: "Se creó el link, pero no se pudo guardar en Zoho. Cópialo y avisa a VRA.", linkPago: link.url });
   }
   marcarEnlaceConDemora(c.id);
-  res.status(201).json({ ...c, linkPago: link.url, pagoId: link.id, pagoEstado: link.estado, pagado: link.pagado });
+  ultimaConsulta.set(c.id, Date.now()); // recién creado: no hace falta consultarlo enseguida
+  res.status(201).json(mapear({ ...r, [F.linkPago]: link.url, [F.respuestaPago]: JSON.stringify(guardado) }));
 });
+
+/* Consulta la API y guarda la respuesta en Zoho. Devuelve la cotización
+   actualizada. Un pago confirmado nunca vuelve atrás.
+   soloSiCambia: en la revisión automática no se escribe en Zoho si el
+   estado sigue igual (así no se llena Zoho de actualizaciones). */
+const ultimaConsulta = new Map(); // id → ms de la última consulta automática
+
+async function consultarYGuardar(r, { soloSiCambia = false } = {}) {
+  const c = mapear(r);
+  const consulta = await cobros.consultarLink(c.pagoId);
+  ultimaConsulta.set(c.id, Date.now());
+  const anterior = leerRespuestaPago(r[F.respuestaPago]) || {};
+  const estadoPago = anterior.pagado ? "pagado" : consulta.estadoPago;
+  const guardado = {
+    ...anterior,
+    estado: consulta.estado || anterior.estado,
+    estadoPago,
+    pagado: estadoPago === "pagado",
+    verificadoEn: new Date().toISOString(),
+    respuestaVerificacion: consulta.respuesta,
+    ...(estadoPago === "pagado" && !anterior.pagadoDetectadoEn ? { pagadoDetectadoEn: new Date().toISOString() } : {}),
+  };
+  if (!soloSiCambia || estadoPago !== c.estadoPago) {
+    await zoho.updateRecord(REPORTE, c.id, { [F.respuestaPago]: respuestaParaZoho(guardado) });
+  }
+  return mapear({ ...r, [F.respuestaPago]: JSON.stringify(guardado) });
+}
 
 router.post("/:id/link-pago/verificar", limiteLinks, async (req, res) => {
   if (!cobros.cobrosConfigurado()) return res.status(503).json({ error: "Los links de pago no están configurados en el servidor (COBROS_API_KEY)." });
@@ -410,25 +447,44 @@ router.post("/:id/link-pago/verificar", limiteLinks, async (req, res) => {
   if (!c || !(req.usuario.esAdmin || c.vendedorId === req.usuario.id)) return res.status(404).json({ error: "Cotización no encontrada." });
   if (!c.linkPago) return res.status(400).json({ error: "Esta cotización no tiene link de pago." });
   if (!c.pagoId) return res.status(400).json({ error: "No se guardó el identificador del link, así que no se puede consultar. Contacta a VRA." });
-
-  let consulta;
   try {
-    consulta = await cobros.consultarLink(c.pagoId);
+    res.json(await consultarYGuardar(r));
   } catch (e) {
     console.error("API de cobros (consulta):", e.message, JSON.stringify(e.respuesta || ""));
-    return res.status(502).json({ error: `No se pudo consultar el pago: ${e.message}` });
+    res.status(502).json({ error: `No se pudo consultar el pago: ${e.message}` });
   }
+});
 
-  const anterior = leerRespuestaPago(r[F.respuestaPago]) || {};
-  const guardado = {
-    ...anterior,
-    estado: consulta.estado || anterior.estado,
-    pagado: consulta.pagado,
-    verificadoEn: new Date().toISOString(),
-    respuestaVerificacion: consulta.respuesta,
-  };
-  await zoho.updateRecord(REPORTE, c.id, { [F.respuestaPago]: respuestaParaZoho(guardado) });
-  res.json({ ...c, pagado: guardado.pagado, pagoEstado: guardado.estado, pagoVerificadoEn: guardado.verificadoEn });
+/* Revisión automática: el portal la llama al abrir y cada pocos minutos.
+   Consulta solo los links PENDIENTES del distribuidor, cada uno como mucho
+   una vez cada CONSULTA_MIN_MS, de 3 en 3. Devuelve los que cambiaron. */
+const CONSULTA_MIN_MS = 90 * 1000;
+const MAX_POR_REVISION = 30;
+const revisandoUsuario = new Set();
+
+router.post("/pagos/revisar", async (req, res) => {
+  if (!cobros.cobrosConfigurado()) return res.json({ cambios: [], revisadas: 0 });
+  if (revisandoUsuario.has(req.usuario.id)) return res.json({ cambios: [], revisadas: 0 });
+  revisandoUsuario.add(req.usuario.id);
+  try {
+    const criteria = req.usuario.esAdmin ? undefined : `${F.vendedor} == ${zoho.idCriterio(req.usuario.id)}`;
+    const ahora = Date.now();
+    const pendientes = (await zoho.getRecords(REPORTE, { criteria }))
+      .filter(r => {
+        const c = mapear(r);
+        return c.linkPago && c.pagoId && c.estadoPago === "pendiente" && ahora - (ultimaConsulta.get(c.id) || 0) >= CONSULTA_MIN_MS;
+      })
+      .slice(0, MAX_POR_REVISION);
+
+    const resultados = await enLotes(pendientes.map(r => () => consultarYGuardar(r, { soloSiCambia: true })), 3);
+    const cambios = resultados
+      .filter(x => x.status === "fulfilled" && x.value.estadoPago !== "pendiente")
+      .map(x => x.value);
+    resultados.filter(x => x.status === "rejected").forEach(x => console.error("Revisión de pagos:", x.reason?.message));
+    res.json({ cambios, revisadas: pendientes.length });
+  } finally {
+    revisandoUsuario.delete(req.usuario.id);
+  }
 });
 
 module.exports = router;

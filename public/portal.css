@@ -402,3 +402,39 @@ button.dropdown-item { width: 100%; background: none; border: none; font-family:
 .pago-linea.pagado .pago-estado { color: #1d7a3e; }
 .pago-acciones { display: inline-flex; gap: 12px; }
 .pago-acciones .btn-link { font-size: .74rem; display: inline-flex; align-items: center; gap: 4px; }
+
+/* ══════════ ESTADO DEL PAGO ══════════ */
+.pago-linea.pendiente { background: #fff8ec; border-color: #f6dfb5; }
+.pago-linea.muerto { background: #f4f6f9; border-color: var(--border); }
+.pago-linea.muerto .pago-estado { color: var(--txt2); }
+.pago-hora { font-weight: 500; color: var(--txt2); }
+
+.avisos-pago { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.aviso-pago {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; cursor: pointer;
+  font-family: var(--font); text-align: left; border: 1px solid; transition: transform .15s, box-shadow .2s;
+}
+.aviso-pago > i:first-child { font-size: 1.5rem; }
+.aviso-pago > i:last-child { margin-left: auto; opacity: .6; }
+.aviso-pago span { font-size: .84rem; line-height: 1.35; }
+.aviso-pago strong { font-size: 1rem; }
+.aviso-pago small { display: block; font-size: .7rem; opacity: .8; }
+.aviso-pago.pendiente { background: #fff8ec; border-color: #f6dfb5; color: #8a5300; }
+.aviso-pago.pagado { background: #ecf8f0; border-color: #bfe5cb; color: #1d6a37; }
+@media (hover: hover) { .aviso-pago:hover { transform: translateY(-1px); box-shadow: var(--shadow); } }
+
+#avisos-flotantes {
+  position: fixed; right: 20px; bottom: 20px; z-index: 300; display: flex; flex-direction: column; gap: 10px; max-width: 380px;
+}
+.aviso-flotante {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px;
+  background: #fff; box-shadow: 0 10px 30px rgba(10, 30, 60, .18); border-left: 4px solid #1d9a4b;
+  font-size: .84rem; color: var(--txt); animation: aviso-entra .25s ease-out;
+}
+.aviso-flotante.err { border-left-color: var(--err); }
+.aviso-flotante > i { font-size: 1.2rem; color: #1d9a4b; margin-top: 1px; }
+.aviso-flotante.err > i { color: var(--err); }
+.aviso-flotante span { flex: 1; line-height: 1.4; }
+.aviso-flotante button { background: none; border: none; cursor: pointer; color: var(--txt2); padding: 0; }
+@keyframes aviso-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (max-width: 860px) { #avisos-flotantes { left: 12px; right: 12px; bottom: 84px; max-width: none; } }

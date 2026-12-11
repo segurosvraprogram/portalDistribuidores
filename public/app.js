@@ -203,6 +203,7 @@ async function cargarDatos() {
     renderDashboard();
     renderHistorial();
     renderClientes();
+    revisarPagos();
   } catch (e) {
     console.error(e);
     alerta($("alert-nueva"), `No se pudieron cargar los datos: ${e.message}`, "err");
@@ -221,15 +222,17 @@ function itemCotizacion(c, { acciones = false } = {}) {
     : formatoRD(c.prima);
   const puedeEnviarACotizar = acciones && Reglas.esSeguroFull(c.tipoSeguro) && c.estado === ESTADOS.GUARDADA;
   const puedeEmitir = acciones && Reglas.puedeProcederAEmitir(c.tipoSeguro, c.estado);
-  const puedeLink = acciones && !c.linkPago && catalogos?.cobrosDisponible && Reglas.puedeGenerarLinkPago(c.tipoSeguro, c.estado, c.prima);
+  const linkMuerto = c.estadoPago === "vencido" || c.estadoPago === "anulado";
+  const puedeLink = acciones && (!c.linkPago || linkMuerto) && catalogos?.cobrosDisponible && Reglas.puedeGenerarLinkPago(c.tipoSeguro, c.estado, c.prima);
   const id = escapar(c.id);
-  const bloquePago = !acciones || !c.linkPago ? "" : `
-    <div class="pago-linea ${c.pagado ? "pagado" : ""}">
-      <span class="pago-estado"><i class="ti ti-${c.pagado ? "circle-check" : "credit-card"}"></i> ${c.pagado ? "Pagado" : "Link de pago enviado · pendiente de pago"}</span>
-      <span class="pago-acciones">
+  const pago = PAGO_INFO[c.estadoPago];
+  const bloquePago = !pago ? "" : `
+    <div class="pago-linea ${pago.clase}">
+      <span class="pago-estado"><i class="ti ${pago.icono}"></i> ${pago.texto}${c.pagoVerificadoEn && c.estadoPago === "pendiente" ? `<span class="pago-hora"> · revisado ${horaCorta(c.pagoVerificadoEn)}</span>` : ""}</span>
+      ${acciones && c.estadoPago === "pendiente" ? `<span class="pago-acciones">
         <button class="btn-link" data-link-copiar="${id}"><i class="ti ti-copy"></i> Copiar link</button>
-        ${c.pagado ? "" : `<button class="btn-link" data-link-verificar="${id}"><i class="ti ti-refresh"></i> Verificar pago</button>`}
-      </span>
+        <button class="btn-link" data-link-verificar="${id}"><i class="ti ti-refresh"></i> Verificar ahora</button>
+      </span>` : ""}
     </div>`;
 
   return `<div class="hist-item" style="cursor:default;">
@@ -245,7 +248,7 @@ function itemCotizacion(c, { acciones = false } = {}) {
       ${badgeSeguro(c.tipoSeguro)}
       <div class="hist-date">${fechaCorta(c.fecha)}</div>
       ${puedeEnviarACotizar ? `<button class="btn btn-secondary btn-accion-lista" data-enviar-a-cotizar="${escapar(c.id)}"><i class="ti ti-send"></i> Enviar a cotizar</button>` : ""}
-      ${puedeLink ? `<button class="btn btn-primary btn-accion-lista" data-link-generar="${id}"><i class="ti ti-link"></i> Generar link de pago</button>` : ""}
+      ${puedeLink ? `<button class="btn btn-primary btn-accion-lista" data-link-generar="${id}"><i class="ti ti-link"></i> ${linkMuerto ? "Generar nuevo link" : "Generar link de pago"}</button>` : ""}
       ${puedeEmitir ? `<button class="btn btn-primary btn-accion-lista" data-emitir="${escapar(c.id)}"><i class="ti ti-file-certificate"></i> ${c.estado === ESTADOS.DECLINADA ? "Reintentar emisión" : "Proceder a emitir"}</button>` : ""}
     </div>
   </div>`;
@@ -253,6 +256,27 @@ function itemCotizacion(c, { acciones = false } = {}) {
 
 const listaParaEmitir = c => Reglas.puedeProcederAEmitir(c.tipoSeguro, c.estado);
 const FILTRO_POR_EMITIR = "__por_emitir";
+const FILTRO_PAGO_PENDIENTE = "__pago_pendiente";
+const FILTRO_PAGADAS = "__pagadas";
+const FILTROS_ESPECIALES = {
+  [FILTRO_POR_EMITIR]: ["Listas para emitir", listaParaEmitir],
+  [FILTRO_PAGO_PENDIENTE]: ["Pendientes de pago", c => c.estadoPago === "pendiente"],
+  [FILTRO_PAGADAS]: ["Pago procesado", c => c.estadoPago === "pagado"],
+};
+
+const PAGO_INFO = {
+  pagado:    { texto: "Pago procesado", icono: "ti-circle-check", clase: "pagado" },
+  pendiente: { texto: "Link enviado · pendiente de pago", icono: "ti-clock-dollar", clase: "pendiente" },
+  vencido:   { texto: "El link venció sin pagarse", icono: "ti-clock-x", clase: "muerto" },
+  anulado:   { texto: "El link fue anulado", icono: "ti-ban", clase: "muerto" },
+};
+
+function horaCorta(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  const hoy = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString("es-DO", hoy ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
 
 function renderDashboard() {
   const hace7 = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -262,6 +286,17 @@ function renderDashboard() {
   $("stat-por-emitir").textContent = cotizaciones.filter(listaParaEmitir).length;
   $("stat-revision").textContent = cotizaciones.filter(c => c.estado === ESTADOS.EN_REVISION).length;
   $("stat-clientes").textContent = clientes.length;
+
+  const pendientes = cotizaciones.filter(c => c.estadoPago === "pendiente").length;
+  const pagadas = cotizaciones.filter(c => c.estadoPago === "pagado").length;
+  $("avisos-pago").style.display = pendientes || pagadas ? "" : "none";
+  $("aviso-pendientes").style.display = pendientes ? "" : "none";
+  $("aviso-pagadas").style.display = pagadas ? "" : "none";
+  $("aviso-pendientes-num").textContent = pendientes;
+  $("aviso-pendientes-texto").textContent = pendientes === 1 ? "cotización pendiente de pago" : "cotizaciones pendientes de pago";
+  $("aviso-pagadas-num").textContent = pagadas;
+  $("aviso-pagadas-texto").textContent = pagadas === 1 ? "cotización con pago procesado" : "cotizaciones con pago procesado";
+
   const recientes = cotizaciones.slice(0, 5);
   $("dash-recientes").innerHTML = recientes.length ? recientes.map(c => itemCotizacion(c)).join("") : vacio("Aún no hay cotizaciones.");
 }
@@ -273,14 +308,18 @@ function renderDashboard() {
 function renderHistorial(estadoForzado) {
   const sel = $("hist-estado");
   const actual = typeof estadoForzado === "string" ? estadoForzado : sel.value;
-  const estados = [...new Set([...cotizaciones.map(c => c.estado), ...(actual && actual !== FILTRO_POR_EMITIR ? [actual] : [])])];
-  sel.innerHTML = `<option value="">Todos los estados</option><option value="${FILTRO_POR_EMITIR}">Listas para emitir</option>` +
+  const especial = FILTROS_ESPECIALES[actual];
+  const estados = [...new Set([...cotizaciones.map(c => c.estado), ...(actual && !especial ? [actual] : [])])];
+  sel.innerHTML = `<option value="">Todos los estados</option>` +
+    Object.entries(FILTROS_ESPECIALES).map(([v, [texto]]) => `<option value="${v}">${texto}</option>`).join("") +
+    `<option disabled>──────────</option>` +
     estados.map(e => `<option>${escapar(e)}</option>`).join("");
-  sel.value = actual === FILTRO_POR_EMITIR || estados.includes(actual) ? actual : "";
+  sel.value = especial || estados.includes(actual) ? actual : "";
 
+  const filtro = FILTROS_ESPECIALES[sel.value]?.[1];
   const q = $("hist-buscar").value.trim().toLowerCase();
   const lista = cotizaciones.filter(c =>
-    (!sel.value || (sel.value === FILTRO_POR_EMITIR ? listaParaEmitir(c) : c.estado === sel.value)) &&
+    (!sel.value || (filtro ? filtro(c) : c.estado === sel.value)) &&
     (!q || [c.cliente, c.numero, c.marca, c.modelo].join(" ").toLowerCase().includes(q)));
 
   $("historial-lista").innerHTML = lista.length
@@ -326,8 +365,9 @@ async function generarLinkPago(id) {
   mostrarCargando("Generando el link de pago...");
   try {
     const r = await api(`/cotizaciones/${encodeURIComponent(id)}/link-pago`, { metodo: "POST" });
-    Object.assign(c, { linkPago: r.linkPago, pagoId: r.pagoId, pagoEstado: r.pagoEstado, pagado: r.pagado });
+    Object.assign(c, r);
     renderHistorial();
+    renderDashboard();
     switchView("historial");
     alerta($("alert-historial"), r.yaExistia
       ? `Esta cotización ya tenía un link de pago. Puedes copiarlo desde la lista.`
@@ -339,6 +379,52 @@ async function generarLinkPago(id) {
   } finally {
     ocultarCargando();
   }
+}
+
+/* Revisión automática: el servidor consulta los links pendientes y
+   devuelve los que cambiaron (pagado, vencido o anulado). */
+let revisandoPagos = false;
+async function revisarPagos() {
+  if (revisandoPagos || document.visibilityState !== "visible") return;
+  if (!catalogos?.cobrosDisponible || !cotizaciones.some(c => c.estadoPago === "pendiente")) return;
+  revisandoPagos = true;
+  try {
+    const { cambios } = await api("/cotizaciones/pagos/revisar", { metodo: "POST" });
+    if (!cambios?.length) return;
+    cambios.forEach(nueva => {
+      const c = cotizaciones.find(x => x.id === nueva.id);
+      if (c) Object.assign(c, nueva);
+    });
+    renderDashboard();
+    renderHistorial();
+    const pagadas = cambios.filter(c => c.estadoPago === "pagado");
+    if (pagadas.length) {
+      aviso(pagadas.length === 1
+        ? `¡Pago procesado! ${pagadas[0].cliente || "Tu cliente"} pagó la cotización ${pagadas[0].numero}.`
+        : `¡${pagadas.length} pagos procesados! ${pagadas.map(c => c.numero).join(", ")}.`, "ok");
+    }
+    const muertas = cambios.filter(c => c.estadoPago !== "pagado");
+    if (muertas.length) aviso(`${muertas.map(c => c.numero).join(", ")}: el link de pago ya no sirve. Genera uno nuevo desde Cotizaciones.`, "err");
+  } catch (e) {
+    // Silencioso: se reintenta en la próxima vuelta (la sesión vencida la maneja api())
+    console.warn("Revisión de pagos:", e.message);
+  } finally {
+    revisandoPagos = false;
+  }
+}
+
+/* Aviso flotante (abajo a la derecha; en celular, sobre el menú) */
+function aviso(texto, tipo = "ok") {
+  const el = document.createElement("div");
+  el.className = `aviso-flotante ${tipo}`;
+  el.setAttribute("role", "status");
+  el.innerHTML = `<i class="ti ti-${tipo === "ok" ? "circle-check" : "alert-triangle"}"></i><span></span><button type="button" aria-label="Cerrar"><i class="ti ti-x"></i></button>`;
+  el.querySelector("span").textContent = texto;
+  el.querySelector("button").addEventListener("click", () => el.remove());
+  let pila = $("avisos-flotantes");
+  if (!pila) { pila = document.createElement("div"); pila.id = "avisos-flotantes"; document.body.appendChild(pila); }
+  pila.appendChild(el);
+  setTimeout(() => el.remove(), 12000);
 }
 
 async function copiarLinkPago(id) {
@@ -358,11 +444,16 @@ async function verificarPago(id) {
   mostrarCargando("Consultando el pago...");
   try {
     const r = await api(`/cotizaciones/${encodeURIComponent(id)}/link-pago/verificar`, { metodo: "POST" });
-    Object.assign(c, { pagado: r.pagado, pagoEstado: r.pagoEstado, pagoVerificadoEn: r.pagoVerificadoEn });
+    Object.assign(c, r);
     renderHistorial();
-    alerta($("alert-historial"), r.pagado
-      ? `¡Pago confirmado! La cotización ${c.numero} ya está pagada.`
-      : `La cotización ${c.numero} todavía no registra el pago${r.pagoEstado ? ` (estado: ${r.pagoEstado})` : ""}.`, r.pagado ? "ok" : "info");
+    renderDashboard();
+    const textos = {
+      pagado: [`¡Pago procesado! ${c.cliente || "El cliente"} ya pagó la cotización ${c.numero}.`, "ok"],
+      vencido: [`El link de ${c.numero} venció sin pagarse. Puedes generar uno nuevo.`, "err"],
+      anulado: [`El link de ${c.numero} fue anulado. Puedes generar uno nuevo.`, "err"],
+    };
+    const [texto, tipo] = textos[r.estadoPago] || [`La cotización ${c.numero} todavía está pendiente de pago.`, "info"];
+    alerta($("alert-historial"), texto, tipo);
   } catch (e) {
     alerta($("alert-historial"), e.message, "err");
   } finally {
@@ -1010,7 +1101,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     const irEstado = ev.target.closest("[data-ir-estado]");
     if (irEstado) {
       $("hist-buscar").value = "";
-      renderHistorial(irEstado.dataset.irEstado === "por-emitir" ? FILTRO_POR_EMITIR : irEstado.dataset.irEstado);
+      const atajos = { "por-emitir": FILTRO_POR_EMITIR, "pago-pendiente": FILTRO_PAGO_PENDIENTE, "pagadas": FILTRO_PAGADAS };
+      renderHistorial(atajos[irEstado.dataset.irEstado] || irEstado.dataset.irEstado);
       switchView("historial");
       return;
     }
@@ -1075,8 +1167,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("form-emitir").addEventListener("change", ev => ev.target.closest(".field")?.classList.remove("invalid"));
 
   // Historial y clientes
-  $("hist-buscar").addEventListener("input", renderHistorial);
-  $("hist-estado").addEventListener("change", renderHistorial);
+  $("hist-buscar").addEventListener("input", () => renderHistorial());
+  $("hist-estado").addEventListener("change", () => renderHistorial());
+
+  // Revisión automática de pagos: al volver a la pestaña y cada 2 minutos
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") revisarPagos(); });
+  setInterval(revisarPagos, 2 * 60 * 1000);
   $("clientes-buscar").addEventListener("input", renderClientes);
 
   // Nuevo cliente

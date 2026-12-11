@@ -37,6 +37,7 @@ Navegador ──HTTPS──► Nginx (EC2) ──► Node/Express :3000 ──�
 | POST | `/api/cotizaciones/:id/proceder-a-emitir` | Fotos + documentos (multipart) → *En revisión* (ver abajo) |
 | POST | `/api/cotizaciones/:id/link-pago` | Crea el link de pago (o devuelve el que ya tiene) |
 | POST | `/api/cotizaciones/:id/link-pago/verificar` | Pregunta a la API de cobros si se pagó y guarda la respuesta |
+| POST | `/api/cotizaciones/pagos/revisar` | Revisa todos los links pendientes del distribuidor; devuelve los que cambiaron |
 | GET | `/api/clientes` | Clientes del distribuidor |
 | POST | `/api/clientes/consultar-cedula` | Nombre oficial de la cédula en la JCE (30 consultas / 15 min por distribuidor) |
 | POST | `/api/clientes` | Crea un cliente; si la cédula ya existe responde 409 |
@@ -88,8 +89,13 @@ Usa la API de cobros de VRA (`COBROS_API_URL`). La llave (`COBROS_API_KEY`) vive
   - `Link_de_pago`: el link.
   - `Respuesta_link_de_pago` (texto multilínea, **hay que crearlo**): JSON con el id del link, estado, `pagado`, la respuesta completa de la API al crearlo y la de la última verificación.
   - `enlace_de_pago = true` 40 s después, igual que el widget: dispara el workflow que le envía el correo al cliente.
-- **Verificar pago:** `GET {COBROS_API_URL}/{id}`. Se considera pagado si la respuesta trae `pagado/paid: true`, una fecha de pago o un estado como "pagado", "paid", "completado" o "aprobado".
-- Un link por cotización: si ya tiene uno, devuelve el mismo.
+- **Consultar el pago:** `GET {COBROS_API_URL}/{id}`. El estado se clasifica en:
+  - **pagado** ("Pago procesado"): `pagado/paid: true`, una fecha de pago o un estado como "pagado", "paid", "completado" o "aprobado". Una vez pagado, nunca vuelve atrás.
+  - **vencido** / **anulado**: el estado dice vencido/expirado o anulado/cancelado. Se puede generar un link nuevo (el anterior queda guardado en `linkAnterior`).
+  - **pendiente**: todo lo demás.
+- **Revisión automática:** el portal llama a `POST /api/cotizaciones/pagos/revisar` al abrir, al volver a la pestaña y cada 2 minutos. El servidor consulta solo los links **pendientes** de ese distribuidor (cada uno como mucho cada 90 s, máximo 30 por vuelta, de 3 en 3) y solo escribe en Zoho si el estado cambió. Cuando un cliente paga, el distribuidor ve un aviso y la cotización pasa a "Pago procesado".
+- En el inicio aparecen dos accesos: "pendientes de pago" y "con pago procesado", que abren la lista ya filtrada.
+- Un link activo por cotización: si ya tiene uno pendiente o pagado, devuelve el mismo.
 
 ## Correr en local
 

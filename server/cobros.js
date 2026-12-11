@@ -74,6 +74,19 @@ function estaPagado(json) {
   return /pagad|paid|complet|aprobad|approved|success/i.test(estadoDe(json));
 }
 
+/* Estado del pago para el portal:
+   "pagado"    → el cliente ya pagó (procesado)
+   "vencido"   → el link expiró sin pagarse (se puede generar otro)
+   "anulado"   → el link se canceló (se puede generar otro)
+   "pendiente" → todo lo demás (incluye un intento de pago fallido) */
+function clasificar(json) {
+  if (estaPagado(json)) return "pagado";
+  const e = estadoDe(json);
+  if (/venc|expir/i.test(e)) return "vencido";
+  if (/anul|cancel|elimin|deshabil|inactiv|revoc/i.test(e)) return "anulado";
+  return "pendiente";
+}
+
 async function crearLink({ concepto, monto, itbis, clienteNombre, referencia }) {
   const json = await llamar("POST", config.cobros.url, {
     concepto,
@@ -84,12 +97,12 @@ async function crearLink({ concepto, monto, itbis, clienteNombre, referencia }) 
   });
   const url = urlDe(json);
   if (!url) throw new ErrorCobros("La API de cobros no devolvió el link de pago.", 502, json);
-  return { url, id: idDe(json), estado: estadoDe(json), pagado: estaPagado(json), respuesta: json };
+  return { url, id: idDe(json), estado: estadoDe(json), estadoPago: clasificar(json), pagado: estaPagado(json), respuesta: json };
 }
 
 async function consultarLink(id) {
   const json = await llamar("GET", `${config.cobros.url.replace(/\/$/, "")}/${encodeURIComponent(id)}`);
-  return { estado: estadoDe(json), pagado: estaPagado(json), respuesta: json };
+  return { estado: estadoDe(json), estadoPago: clasificar(json), pagado: estaPagado(json), respuesta: json };
 }
 
-module.exports = { cobrosConfigurado, crearLink, consultarLink, estaPagado, ErrorCobros };
+module.exports = { cobrosConfigurado, crearLink, consultarLink, estaPagado, clasificar, ErrorCobros };

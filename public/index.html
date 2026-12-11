@@ -160,6 +160,20 @@
           <button class="stat-card" data-ir="clientes"><div class="stat-icono verde"><i class="ti ti-users"></i></div><div><div class="stat-num" id="stat-clientes">0</div><div class="stat-label">Clientes</div></div></button>
         </div>
 
+        <!-- Pagos: se muestra solo si hay links pendientes o pagos recién procesados -->
+        <div class="avisos-pago" id="avisos-pago" style="display:none;">
+          <button type="button" class="aviso-pago pendiente" data-ir-estado="pago-pendiente" id="aviso-pendientes">
+            <i class="ti ti-clock-dollar"></i>
+            <span><strong id="aviso-pendientes-num">0</strong> <span id="aviso-pendientes-texto">pendientes de pago</span><small>Se revisan solos cada 2 minutos</small></span>
+            <i class="ti ti-chevron-right"></i>
+          </button>
+          <button type="button" class="aviso-pago pagado" data-ir-estado="pagadas" id="aviso-pagadas">
+            <i class="ti ti-circle-check"></i>
+            <span><strong id="aviso-pagadas-num">0</strong> <span id="aviso-pagadas-texto">con pago procesado</span><small>El cliente ya pagó</small></span>
+            <i class="ti ti-chevron-right"></i>
+          </button>
+        </div>
+
         <div class="dash-grid">
           <div class="card">
             <div class="card-cabecera">
