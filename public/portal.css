@@ -391,3 +391,14 @@ button.dropdown-item { width: 100%; background: none; border: none; font-family:
   #cotizacion-guardada .form-actions { flex-direction: column-reverse; }
 }
 @media (max-width: 560px) { .hist-toolbar select.input-field { max-width: none; } }
+
+/* ══════════ LINK DE PAGO ══════════ */
+.pago-linea {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
+  margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: #fff8ec; border: 1px solid #f6dfb5;
+}
+.pago-linea.pagado { background: #ecf8f0; border-color: #bfe5cb; }
+.pago-estado { font-size: .74rem; font-weight: 700; color: #a76400; display: inline-flex; align-items: center; gap: 5px; }
+.pago-linea.pagado .pago-estado { color: #1d7a3e; }
+.pago-acciones { display: inline-flex; gap: 12px; }
+.pago-acciones .btn-link { font-size: .74rem; display: inline-flex; align-items: center; gap: 4px; }

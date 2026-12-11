@@ -39,6 +39,18 @@ const config = {
     url: process.env.DGII_API_URL || "https://api-dgii.dominicantechnology.com/api/v1/private/cedula",
   },
 
+  // Links de pago (API de cobros de Seguros VRA)
+  cobros: {
+    url: process.env.COBROS_API_URL || "https://api.segurosvra.do/v1/comerciales/cobros/links",
+    apiKey: process.env.COBROS_API_KEY || "",
+    // Cómo se manda la llave. Por defecto "Authorization: Bearer <llave>".
+    // Si la API usa otro header (p. ej. X-API-Key), cámbialo y deja el prefijo vacío.
+    apiHeader: process.env.COBROS_API_HEADER || "Authorization",
+    apiPrefijo: process.env.COBROS_API_PREFIJO ?? ((process.env.COBROS_API_HEADER || "Authorization").toLowerCase() === "authorization" ? "Bearer " : ""),
+    // Porcentaje de ITBIS que se informa aparte (0 = la prima ya lo incluye)
+    itbisPorcentaje: Number(process.env.COBROS_ITBIS_PORCENTAJE) || 0,
+  },
+
   acceso: {
     cargosPermitidos: new Set(lista(process.env.CARGOS_PERMITIDOS)),
     cargosAdmin: new Set(lista(process.env.CARGOS_ADMIN)),

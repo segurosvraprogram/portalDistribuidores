@@ -221,6 +221,16 @@ function itemCotizacion(c, { acciones = false } = {}) {
     : formatoRD(c.prima);
   const puedeEnviarACotizar = acciones && Reglas.esSeguroFull(c.tipoSeguro) && c.estado === ESTADOS.GUARDADA;
   const puedeEmitir = acciones && Reglas.puedeProcederAEmitir(c.tipoSeguro, c.estado);
+  const puedeLink = acciones && !c.linkPago && catalogos?.cobrosDisponible && Reglas.puedeGenerarLinkPago(c.tipoSeguro, c.estado, c.prima);
+  const id = escapar(c.id);
+  const bloquePago = !acciones || !c.linkPago ? "" : `
+    <div class="pago-linea ${c.pagado ? "pagado" : ""}">
+      <span class="pago-estado"><i class="ti ti-${c.pagado ? "circle-check" : "credit-card"}"></i> ${c.pagado ? "Pagado" : "Link de pago enviado · pendiente de pago"}</span>
+      <span class="pago-acciones">
+        <button class="btn-link" data-link-copiar="${id}"><i class="ti ti-copy"></i> Copiar link</button>
+        ${c.pagado ? "" : `<button class="btn-link" data-link-verificar="${id}"><i class="ti ti-refresh"></i> Verificar pago</button>`}
+      </span>
+    </div>`;
 
   return `<div class="hist-item" style="cursor:default;">
     <div class="hist-main">
@@ -229,11 +239,13 @@ function itemCotizacion(c, { acciones = false } = {}) {
       <div class="hist-sub">${escapar(c.numero)} · ${monto}</div>
       <span class="estado-badge ${info.clase}"><i class="ti ${info.icono}"></i> ${escapar(c.estado)}</span>
       ${c.estado === ESTADOS.DECLINADA && c.motivoDeclinacion ? `<div class="hist-sub" style="color:var(--err);">Motivo: ${escapar(c.motivoDeclinacion)}</div>` : ""}
+      ${bloquePago}
     </div>
     <div class="hist-meta">
       ${badgeSeguro(c.tipoSeguro)}
       <div class="hist-date">${fechaCorta(c.fecha)}</div>
       ${puedeEnviarACotizar ? `<button class="btn btn-secondary btn-accion-lista" data-enviar-a-cotizar="${escapar(c.id)}"><i class="ti ti-send"></i> Enviar a cotizar</button>` : ""}
+      ${puedeLink ? `<button class="btn btn-primary btn-accion-lista" data-link-generar="${id}"><i class="ti ti-link"></i> Generar link de pago</button>` : ""}
       ${puedeEmitir ? `<button class="btn btn-primary btn-accion-lista" data-emitir="${escapar(c.id)}"><i class="ti ti-file-certificate"></i> ${c.estado === ESTADOS.DECLINADA ? "Reintentar emisión" : "Proceder a emitir"}</button>` : ""}
     </div>
   </div>`;
@@ -293,6 +305,65 @@ async function enviarACotizar(id) {
     alerta($("alert-historial"), `Listo: la cotización ${c.numero} se envió a cotizar con las aseguradoras.`, "ok");
   } catch (e) {
     switchView("historial");
+    alerta($("alert-historial"), e.message, "err");
+  } finally {
+    ocultarCargando();
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   LINK DE PAGO
+   Lo crea el servidor con la API de cobros (el monto es la prima guardada
+   en Zoho). Al guardarse, Zoho le envía el link al cliente por correo.
+═══════════════════════════════════════════════ */
+async function generarLinkPago(id) {
+  const c = cotizaciones.find(x => x.id === id);
+  if (!c) return;
+  const ok = await confirmar(
+    `Se generará un link de pago por ${formatoRD(c.prima)} para ${c.cliente || "el cliente"} (${c.numero}). Zoho se lo enviará por correo automáticamente.`,
+    { titulo: "Generar link de pago", aceptar: "Generar link" });
+  if (!ok) return;
+  mostrarCargando("Generando el link de pago...");
+  try {
+    const r = await api(`/cotizaciones/${encodeURIComponent(id)}/link-pago`, { metodo: "POST" });
+    Object.assign(c, { linkPago: r.linkPago, pagoId: r.pagoId, pagoEstado: r.pagoEstado, pagado: r.pagado });
+    renderHistorial();
+    switchView("historial");
+    alerta($("alert-historial"), r.yaExistia
+      ? `Esta cotización ya tenía un link de pago. Puedes copiarlo desde la lista.`
+      : `Link de pago generado para ${c.numero}. El cliente lo recibirá por correo; también puedes copiarlo y enviárselo.`, "ok");
+  } catch (e) {
+    switchView("historial");
+    // Si se creó pero no se guardó en Zoho, se muestra el link para no perderlo
+    alerta($("alert-historial"), e.datos?.linkPago ? `${e.message} Link: ${e.datos.linkPago}` : e.message, "err");
+  } finally {
+    ocultarCargando();
+  }
+}
+
+async function copiarLinkPago(id) {
+  const c = cotizaciones.find(x => x.id === id);
+  if (!c?.linkPago) return;
+  try {
+    await navigator.clipboard.writeText(c.linkPago);
+    alerta($("alert-historial"), `Link de ${c.numero} copiado. Pégalo en WhatsApp o en un correo para el cliente.`, "ok");
+  } catch {
+    alerta($("alert-historial"), `Copia este link: ${c.linkPago}`, "info");
+  }
+}
+
+async function verificarPago(id) {
+  const c = cotizaciones.find(x => x.id === id);
+  if (!c) return;
+  mostrarCargando("Consultando el pago...");
+  try {
+    const r = await api(`/cotizaciones/${encodeURIComponent(id)}/link-pago/verificar`, { metodo: "POST" });
+    Object.assign(c, { pagado: r.pagado, pagoEstado: r.pagoEstado, pagoVerificadoEn: r.pagoVerificadoEn });
+    renderHistorial();
+    alerta($("alert-historial"), r.pagado
+      ? `¡Pago confirmado! La cotización ${c.numero} ya está pagada.`
+      : `La cotización ${c.numero} todavía no registra el pago${r.pagoEstado ? ` (estado: ${r.pagoEstado})` : ""}.`, r.pagado ? "ok" : "info");
+  } catch (e) {
     alerta($("alert-historial"), e.message, "err");
   } finally {
     ocultarCargando();
@@ -948,7 +1019,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     const enviar = ev.target.closest("[data-enviar-a-cotizar]");
     if (enviar) { enviarACotizar(enviar.dataset.enviarACotizar); return; }
     const emitirBtn = ev.target.closest("[data-emitir]");
-    if (emitirBtn) { limpiarAlerta($("alert-historial")); abrirEmitir(emitirBtn.dataset.emitir); }
+    if (emitirBtn) { limpiarAlerta($("alert-historial")); abrirEmitir(emitirBtn.dataset.emitir); return; }
+    const link = ev.target.closest("[data-link-generar], [data-link-copiar], [data-link-verificar]");
+    if (link) {
+      const { linkGenerar, linkCopiar, linkVerificar } = link.dataset;
+      if (linkGenerar) generarLinkPago(linkGenerar);
+      else if (linkCopiar) copiarLinkPago(linkCopiar);
+      else verificarPago(linkVerificar);
+    }
   });
 
   // Proceder a emitir

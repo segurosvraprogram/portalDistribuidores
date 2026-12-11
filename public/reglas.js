@@ -55,6 +55,16 @@
     return esSeguroFull(tipoSeguro) ? estado === ESTADOS.COTIZADO : estado === ESTADOS.GUARDADA;
   }
 
+  /* ¿Se puede generar el link de pago?
+     Ley / Ley + Extensión: después de "Proceder a emitir" (En revisión).
+     Full: desde que VRA lo cotiza (Cotizado) o ya en revisión.
+     Siempre con una prima mayor que 0. */
+  function puedeGenerarLinkPago(tipoSeguro, estado, prima) {
+    if (!(Number(prima) > 0)) return false;
+    if (estado === ESTADOS.EN_REVISION) return true;
+    return esSeguroFull(tipoSeguro) && estado === ESTADOS.COTIZADO;
+  }
+
   function esActivo(v) {
     return v === true || v === "true" || v === "TRUE" || v === 1;
   }
@@ -162,7 +172,7 @@
   }
 
   return {
-    ESTADOS, FOTOS_INSPECCION, puedeProcederAEmitir, esSeguroFull, esLeyExtension, esLeySola, requiereInspeccion, esUsoPrivado, esMoto,
+    ESTADOS, FOTOS_INSPECCION, puedeProcederAEmitir, puedeGenerarLinkPago, esSeguroFull, esLeyExtension, esLeySola, requiereInspeccion, esUsoPrivado, esMoto,
     esActivo, idDe, redondear, normalizarCatalogos, calcularPrima, calcularTotal, validarCotizacion,
   };
 });

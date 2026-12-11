@@ -6,6 +6,8 @@
    POST /api/cotizaciones/:id/proceder-a-emitir → fotos + documentos → En revisión */
 const express = require("express");
 const multer = require("multer");
+const rateLimit = require("express-rate-limit");
+const cobros = require("../cobros");
 const config = require("../config");
 const zoho = require("../zoho");
 const Reglas = require("../../public/reglas");
@@ -44,10 +46,31 @@ const F = {
   registrado: "registrado",            // el workflow de Deluge que pasa al CRM lo toma en false
   fotos: ["Imagenes_de_inspecci_n", "Imagenes_de_inspecci_n_2"], // multi-archivo, 10 por campo
   documentos: "Documentos",            // multi-archivo
+  linkPago: "Link_de_pago",            // el mismo campo que usa el widget
+  enlacePago: "enlace_de_pago",        // checkbox: al marcarlo, el workflow de Zoho le envía el link al cliente
+  // Texto multilínea NUEVO en Zoho: respuesta completa de la API de cobros
+  // (al crear y en cada verificación), para saber si se pagó.
+  respuestaPago: process.env.ZOHO_CAMPO_RESPUESTA_PAGO || "Respuesta_link_de_pago",
 };
+// Igual que el widget: el checkbox se marca aparte, 40 s después del link,
+// para que el workflow no se dispare en la misma actualización.
+const ENLACE_PAGO_DEMORA_MS = 40000;
 const FOTOS_POR_CAMPO = 10;
 
+// Link_de_pago puede venir como texto o, si es campo URL, como objeto { value / url }
+function linkDeCampo(v) {
+  if (!v) return "";
+  if (typeof v === "string") return v;
+  return v.value || v.url || "";
+}
+
+// Lo guardado en Respuesta_link_de_pago (JSON). Si no se puede leer, vacío.
+function leerRespuestaPago(v) {
+  try { return v ? JSON.parse(v) : null; } catch { return null; }
+}
+
 function mapear(r) {
+  const pago = leerRespuestaPago(r[F.respuestaPago]);
   return {
     id: String(r.ID),
     numero: r[F.numero] || "",
@@ -67,6 +90,11 @@ function mapear(r) {
     valorAsegurado: r[F.valorAsegurado] === "" || r[F.valorAsegurado] == null ? null : Number(r[F.valorAsegurado]),
     motivoDeclinacion: r[F.motivoDeclinacion] || "",
     aseguradora: textoDe(r[F.aseguradora]),
+    linkPago: linkDeCampo(r[F.linkPago]),
+    pagoId: pago?.id || null,
+    pagoEstado: pago?.estado || "",
+    pagado: pago?.pagado === true,
+    pagoVerificadoEn: pago?.verificadoEn || null,
     vendedorId: Reglas.idDe(r[F.vendedor]),
   };
 }
@@ -303,6 +331,104 @@ router.post("/:id/proceder-a-emitir", verificarParaEmitir, subida, async (req, r
   // 2) Estado
   await zoho.updateRecord(REPORTE, c.id, { [F.estado]: ESTADOS.EN_REVISION, ...datosExtra });
   res.json({ ...c, estado: ESTADOS.EN_REVISION, archivosSubidos: todos.length });
+});
+
+/* ─── Link de pago ────────────────────────────────────────────
+   POST /:id/link-pago            → crea el link (o devuelve el que ya tiene)
+   POST /:id/link-pago/verificar  → pregunta a la API si se pagó
+   El monto sale de la Prima guardada en Zoho, nunca del navegador.
+   La respuesta de la API se guarda completa en Respuesta_link_de_pago. */
+const limiteLinks = rateLimit({
+  windowMs: 10 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: req => `link:${req.usuario.id}`,
+  message: { error: "Demasiados links seguidos. Espera unos minutos." },
+});
+const creandoLink = new Set();
+
+// Zoho limita el largo de un texto multilínea: se recorta la respuesta si es enorme
+function respuestaParaZoho(datos) {
+  const texto = JSON.stringify(datos);
+  return texto.length <= 30000 ? texto : JSON.stringify({ ...datos, respuestaCreacion: "(recortada)", respuestaVerificacion: "(recortada)" });
+}
+
+function marcarEnlaceConDemora(id) {
+  setTimeout(() => {
+    zoho.updateRecord(REPORTE, id, { [F.enlacePago]: true })
+      .catch(e => console.error(`No se pudo marcar ${F.enlacePago} en ${id}:`, e.message));
+  }, ENLACE_PAGO_DEMORA_MS).unref();
+}
+
+router.post("/:id/link-pago", limiteLinks, async (req, res) => {
+  if (!cobros.cobrosConfigurado()) return res.status(503).json({ error: "Los links de pago no están configurados en el servidor (COBROS_API_KEY)." });
+  const c = await obtenerDelUsuario(req.params.id, req.usuario);
+  if (!c) return res.status(404).json({ error: "Cotización no encontrada." });
+  if (c.linkPago) return res.json({ ...c, yaExistia: true });
+  if (!Reglas.puedeGenerarLinkPago(c.tipoSeguro, c.estado, c.prima)) {
+    return res.status(400).json({ error: Reglas.esSeguroFull(c.tipoSeguro)
+      ? "El link de pago del Full se genera cuando VRA lo haya cotizado y tenga prima."
+      : "Primero completa \"Proceder a emitir\" (documentos e inspección)." });
+  }
+  if (creandoLink.has(c.id)) return res.status(409).json({ error: "Ya se está generando el link. Espera un momento." });
+  creandoLink.add(c.id);
+  res.on("close", () => creandoLink.delete(c.id));
+
+  const monto = Reglas.redondear(c.prima);
+  const itbis = Reglas.redondear(monto * config.cobros.itbisPorcentaje / 100);
+  let link;
+  try {
+    link = await cobros.crearLink({
+      concepto: `Pago de ${c.tipoSeguro || "seguro"} - cotización ${c.numero}`.slice(0, 150),
+      monto,
+      itbis,
+      clienteNombre: c.cliente || "Cliente",
+      referencia: c.numero || c.id,
+    });
+  } catch (e) {
+    console.error("API de cobros:", e.message, JSON.stringify(e.respuesta || ""));
+    return res.status(502).json({ error: `No se pudo generar el link de pago: ${e.message}` });
+  }
+
+  const guardado = {
+    id: link.id, url: link.url, estado: link.estado, pagado: link.pagado,
+    monto, itbis, creadoEn: new Date().toISOString(), respuestaCreacion: link.respuesta,
+  };
+  try {
+    await zoho.updateRecord(REPORTE, c.id, { [F.linkPago]: link.url, [F.respuestaPago]: respuestaParaZoho(guardado) });
+  } catch (e) {
+    // El link ya existe en la API: se devuelve igual para no perderlo
+    console.error(`Link creado pero NO guardado en Zoho (${c.id}): ${link.url}`, JSON.stringify(guardado));
+    return res.status(502).json({ error: "Se creó el link, pero no se pudo guardar en Zoho. Cópialo y avisa a VRA.", linkPago: link.url });
+  }
+  marcarEnlaceConDemora(c.id);
+  res.status(201).json({ ...c, linkPago: link.url, pagoId: link.id, pagoEstado: link.estado, pagado: link.pagado });
+});
+
+router.post("/:id/link-pago/verificar", limiteLinks, async (req, res) => {
+  if (!cobros.cobrosConfigurado()) return res.status(503).json({ error: "Los links de pago no están configurados en el servidor (COBROS_API_KEY)." });
+  const r = await zoho.getRecordById(REPORTE, zoho.idCriterio(req.params.id));
+  const c = r && mapear(r);
+  if (!c || !(req.usuario.esAdmin || c.vendedorId === req.usuario.id)) return res.status(404).json({ error: "Cotización no encontrada." });
+  if (!c.linkPago) return res.status(400).json({ error: "Esta cotización no tiene link de pago." });
+  if (!c.pagoId) return res.status(400).json({ error: "No se guardó el identificador del link, así que no se puede consultar. Contacta a VRA." });
+
+  let consulta;
+  try {
+    consulta = await cobros.consultarLink(c.pagoId);
+  } catch (e) {
+    console.error("API de cobros (consulta):", e.message, JSON.stringify(e.respuesta || ""));
+    return res.status(502).json({ error: `No se pudo consultar el pago: ${e.message}` });
+  }
+
+  const anterior = leerRespuestaPago(r[F.respuestaPago]) || {};
+  const guardado = {
+    ...anterior,
+    estado: consulta.estado || anterior.estado,
+    pagado: consulta.pagado,
+    verificadoEn: new Date().toISOString(),
+    respuestaVerificacion: consulta.respuesta,
+  };
+  await zoho.updateRecord(REPORTE, c.id, { [F.respuestaPago]: respuestaParaZoho(guardado) });
+  res.json({ ...c, pagado: guardado.pagado, pagoEstado: guardado.estado, pagoVerificadoEn: guardado.verificadoEn });
 });
 
 module.exports = router;

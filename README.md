@@ -35,6 +35,8 @@ Navegador ──HTTPS──► Nginx (EC2) ──► Node/Express :3000 ──�
 | POST | `/api/cotizaciones` | Crea una cotización (ver abajo) |
 | POST | `/api/cotizaciones/:id/enviar-a-cotizar` | Full: pasa de *Guardada* a *En proceso de cotización* |
 | POST | `/api/cotizaciones/:id/proceder-a-emitir` | Fotos + documentos (multipart) → *En revisión* (ver abajo) |
+| POST | `/api/cotizaciones/:id/link-pago` | Crea el link de pago (o devuelve el que ya tiene) |
+| POST | `/api/cotizaciones/:id/link-pago/verificar` | Pregunta a la API de cobros si se pagó y guarda la respuesta |
 | GET | `/api/clientes` | Clientes del distribuidor |
 | POST | `/api/clientes/consultar-cedula` | Nombre oficial de la cédula en la JCE (30 consultas / 15 min por distribuidor) |
 | POST | `/api/clientes` | Crea un cliente; si la cédula ya existe responde 409 |
@@ -75,6 +77,19 @@ Un distribuidor solo puede ver y cotizar a sus propios clientes. Si intenta regi
 - Sube primero **todos** los archivos a Zoho. Solo si todos suben, pasa la cotización a *En revisión*. Si alguno falla, el estado no cambia y se avisa cuál.
 - Fotos 1–10 van a `Imagenes_de_inspecci_n` y 11–14 a `Imagenes_de_inspecci_n_2`; los documentos a `Documentos`.
 - En Full también guarda `Aseguradora`, `Prima` (el monto cotizado) y `registrado = false`, para que el workflow de Deluge actualice el CRM.
+
+## Link de pago
+
+Usa la API de cobros de VRA (`COBROS_API_URL`). La llave (`COBROS_API_KEY`) vive solo en el `.env` del servidor.
+
+- **Cuándo:** Ley y Ley + Extensión en *En revisión* (después de "Proceder a emitir"); Full en *Cotizado* o *En revisión*. Siempre con `Prima` > 0.
+- **Qué envía:** `POST` con `concepto` ("Pago de … - cotización COT-…"), `monto` (la `Prima` de Zoho, nunca la del navegador), `itbis` (`COBROS_ITBIS_PORCENTAJE`, 0 por defecto), `cliente_nombre` y `referencia` (el número de cotización).
+- **Qué guarda en Zoho:**
+  - `Link_de_pago`: el link.
+  - `Respuesta_link_de_pago` (texto multilínea, **hay que crearlo**): JSON con el id del link, estado, `pagado`, la respuesta completa de la API al crearlo y la de la última verificación.
+  - `enlace_de_pago = true` 40 s después, igual que el widget: dispara el workflow que le envía el correo al cliente.
+- **Verificar pago:** `GET {COBROS_API_URL}/{id}`. Se considera pagado si la respuesta trae `pagado/paid: true`, una fecha de pago o un estado como "pagado", "paid", "completado" o "aprobado".
+- Un link por cotización: si ya tiene uno, devuelve el mismo.
 
 ## Correr en local
 
@@ -172,7 +187,7 @@ Logs: `pm2 logs portal-distribuidores`
   - Revisión automática de fotos con IA (marca de fecha, vehículo visible, daños), desde el servidor.
   - Descargar la cotización Full y los documentos de emisión que sube VRA.
   - PDF de la cotización y marbete.
-  - Link de pago con Azul (integrar `azul-api` como módulo).
+  - [x] Link de pago con la API de cobros de VRA, y verificación del pago.
 - [ ] **4. Producción:** despliegue en EC2 con dominio y HTTPS.
 - [ ] **5. Extras:** panel admin, sub-vendedores por distribuidor y comisiones.
 
