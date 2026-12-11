@@ -119,6 +119,29 @@ async function updateRecord(reporte, id, data) {
   return json.data;
 }
 
+/* Sube un archivo a un campo de archivo/imagen de un registro.
+   POST /report/{reporte}/{id}/{campo}/upload (multipart, campo "file").
+   En los campos multi-archivo, Zoho AGREGA el archivo: no reemplaza.
+   ⚠ Sin verificar contra el Zoho real (el widget usaba el SDK
+   PUBLISH.uploadFile, que hace lo mismo por dentro). */
+async function uploadFile(reporte, id, campo, { buffer, nombre, mime }, reintento = false) {
+  const form = new FormData();
+  form.append("file", new Blob([buffer], { type: mime }), nombre);
+
+  const res = await fetch(`${API_BASE}/report/${reporte}/${encodeURIComponent(id)}/${campo}/upload`, {
+    method: "POST",
+    headers: { Authorization: `Zoho-oauthtoken ${await obtenerToken()}` },
+    body: form,
+  });
+  if (res.status === 401 && !reintento) {
+    token = null;
+    return uploadFile(reporte, id, campo, { buffer, nombre, mime }, true);
+  }
+  const json = await res.json().catch(() => ({}));
+  if (json.code !== CODIGO_OK) throw new ZohoError(`Error subiendo ${nombre} a ${campo}`, json);
+  return json.data;
+}
+
 /* ─── Caché para catálogos y tarifas ─── */
 const cache = new Map(); // clave → { datos, expiraEn }
 
@@ -158,6 +181,7 @@ module.exports = {
   getRecordsCache,
   addRecord,
   updateRecord,
+  uploadFile,
   limpiarCache,
   textoCriterio,
   idCriterio,

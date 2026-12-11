@@ -9,6 +9,7 @@ const helmet = require("helmet");
 const morgan = require("morgan");
 const cookieParser = require("cookie-parser");
 const rateLimit = require("express-rate-limit");
+const multer = require("multer");
 
 const config = require("./config");
 const zoho = require("./zoho");
@@ -66,9 +67,22 @@ app.use(express.static(path.join(__dirname, "..", "public")));
 
 /* ─── Errores ─── */
 app.use((err, req, res, next) => {
+  // Archivos subidos que no cumplen los límites
+  if (err instanceof multer.MulterError) {
+    const mensajes = {
+      LIMIT_FILE_SIZE: "Un archivo pesa más de 10 MB.",
+      LIMIT_FILE_COUNT: "Son demasiados archivos.",
+      LIMIT_UNEXPECTED_FILE: "Se envió un archivo que no corresponde (o más de uno en la misma foto).",
+    };
+    return res.status(400).json({ error: mensajes[err.code] || "Archivos inválidos." });
+  }
   // Datos inválidos del usuario (o JSON mal formado): 400 con el mensaje
   if (err.status === 400 || err.type === "entity.parse.failed") {
     return res.status(400).json({ error: err instanceof zoho.DatoInvalido ? err.message : "Petición inválida." });
+  }
+  // Otros errores del que hace la petición (p. ej. 413: demasiado grande)
+  if (err.status >= 401 && err.status < 500) {
+    return res.status(err.status).json({ error: err.status === 413 ? "La petición es demasiado grande." : "Petición inválida." });
   }
   console.error(err.message, err.detalle ? JSON.stringify(err.detalle) : "");
   const status = err instanceof zoho.ZohoError ? 502 : 500;

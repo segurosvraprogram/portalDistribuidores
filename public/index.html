@@ -6,10 +6,11 @@
 <title>Seguros VRA — Portal Distribuidores</title>
 <link rel="icon" href="./vra.png"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.24.0/dist/tabler-icons.min.css"/>
 <link rel="stylesheet" href="./style.css"/>
 <link rel="stylesheet" href="./portal.css"/>
+<link rel="stylesheet" href="./tema.css"/>
 <meta name="theme-color" content="#003366"/>
 <meta name="description" content="Portal del programa de Distribuidores Autorizados de Seguros VRA."/>
 <script src="./reglas.js" defer></script>
@@ -27,33 +28,24 @@
 <!-- ══════════ LOGIN ══════════ -->
 <div class="login-screen" id="login-screen" style="display:none;">
 
-  <!-- Panel de marca -->
+  <!-- Panel de marca: foto a todo el ancho arriba, mensaje abajo sobre el azul -->
   <section class="login-marca">
-    <div class="login-marca-top">
-      <img src="./vra.png" alt="Seguros VRA" class="logo-blanco login-marca-logo"/>
-    </div>
-
-    <div class="login-marca-cuerpo">
-      <span class="login-eyebrow"><i class="ti ti-certificate"></i> Programa de Distribuidores Autorizados</span>
-      <h1>Bienvenido al programa de Distribuidores Autorizados de <span>SEGUROS VRA</span></h1>
-      <p>La plataforma donde nuestros aliados cotizan, gestionan a sus clientes y dan seguimiento a cada póliza, con el respaldo de Seguros VRA.</p>
-
-      <ul class="login-beneficios">
-        <li><i class="ti ti-bolt"></i><div><strong>Cotiza en minutos</strong><span>Prima calculada al instante con las tarifas vigentes.</span></div></li>
-        <li><i class="ti ti-users-group"></i><div><strong>Tu cartera en un solo lugar</strong><span>Clientes, cotizaciones y estados siempre a mano.</span></div></li>
-        <li><i class="ti ti-shield-check"></i><div><strong>Respaldo de Seguros VRA</strong><span>Acompañamiento en cada paso hasta la emisión.</span></div></li>
-      </ul>
-    </div>
-
     <figure class="login-foto">
       <img src="./img/banner-login.jpg" alt="Clientes de Seguros VRA recibiendo las llaves de su vehículo"/>
-      <figcaption>
-        <img src="./vra.png" alt="Seguros VRA"/>
-        <span>Protegemos lo que más importa</span>
-      </figcaption>
+      <img src="./vra.png" alt="Seguros VRA" class="logo-blanco login-marca-logo"/>
     </figure>
 
-    <div class="login-marca-pie">© <span id="anio-actual">2026</span> Seguros VRA · Todos los derechos reservados</div>
+    <div class="login-marca-cuerpo">
+      <span class="login-eyebrow">Programa de Distribuidores Autorizados</span>
+      <h1>Bienvenido al programa de Distribuidores Autorizados de Seguros VRA</h1>
+      <p>La plataforma donde nuestros aliados cotizan, gestionan a sus clientes y dan seguimiento a cada póliza.</p>
+
+      <ul class="login-beneficios">
+        <li><i class="ti ti-bolt"></i><span>Cotiza en minutos</span></li>
+        <li><i class="ti ti-users-group"></i><span>Tu cartera en un solo lugar</span></li>
+        <li><i class="ti ti-shield-check"></i><span>Respaldo de Seguros VRA</span></li>
+      </ul>
+    </div>
   </section>
 
   <!-- Acceso -->
@@ -72,27 +64,31 @@
       <label class="login-label" for="login-codigo">Código de distribuidor</label>
       <div class="input-icono">
         <i class="ti ti-lock"></i>
-        <input type="password" class="input-field" id="login-codigo" placeholder="••••••••" autocomplete="current-password" required/>
+        <input type="password" class="input-field" id="login-codigo" placeholder="Tu código" autocomplete="current-password" required/>
         <button type="button" class="input-ojo" id="btn-ver-codigo" aria-label="Mostrar código"><i class="ti ti-eye"></i></button>
       </div>
 
       <button type="submit" class="btn btn-primary btn-login">Ingresar <i class="ti ti-arrow-right"></i></button>
       <div id="login-alert" class="alert"></div>
 
-      <div class="login-separador"><span>¿Aún no eres distribuidor?</span></div>
+      <p class="login-ayuda"><i class="ti ti-help-circle"></i> ¿Olvidaste tu código? Pídeselo a tu ejecutivo de Seguros VRA.</p>
 
       <a class="login-unete" href="https://segurosvra.do" target="_blank" rel="noopener">
         <i class="ti ti-heart-handshake"></i>
         <div>
-          <strong>¿Quieres ser parte de nosotros?</strong>
-          <span>Conoce el programa y solicita ser distribuidor autorizado en segurosvra.do</span>
+          <strong>¿Aún no eres distribuidor?</strong>
+          <span>Conoce el programa y únete en segurosvra.do</span>
         </div>
-        <i class="ti ti-external-link"></i>
+        <i class="ti ti-arrow-up-right"></i>
       </a>
     </form>
+
+    <div class="login-pie">
+      <span><i class="ti ti-lock"></i> Conexión segura</span>
+      <span>© <span id="anio-actual">2026</span> Seguros VRA</span>
+    </div>
   </section>
 </div>
-
 <div class="app-shell" id="app-shell" style="display:none;">
   <aside class="sidebar">
     <div class="sidebar-logo">
@@ -136,7 +132,7 @@
               <span id="menu-correo">—</span>
             </div>
             <a class="dropdown-item" href="https://segurosvra.do" target="_blank" rel="noopener"><i class="ti ti-world"></i> segurosvra.do</a>
-            <div class="dropdown-item" id="btn-logout"><i class="ti ti-logout"></i> Cerrar sesión</div>
+            <button type="button" class="dropdown-item" id="btn-logout"><i class="ti ti-logout"></i> Cerrar sesión</button>
           </div>
         </div>
       </div>
@@ -148,15 +144,34 @@
           <div class="dash-hero-texto">
             <span class="dash-eyebrow">Programa de Distribuidores Autorizados</span>
             <h2><span id="dash-saludo">Hola</span>, <span id="dash-nombre">distribuidor</span></h2>
-            <p>Cotiza, da seguimiento a tus clientes y acompáñalos hasta la emisión de su póliza.</p>
+            <p id="dash-resumen">Cotiza, da seguimiento a tus clientes y acompáñalos hasta la emisión de su póliza.</p>
+            <div class="dash-hero-botones">
+              <button class="btn btn-hero" data-ir="nueva"><i class="ti ti-file-plus"></i> Nueva cotización</button>
+              <button class="btn btn-hero-sec" data-ir="historial"><i class="ti ti-list-details"></i> Ver cotizaciones</button>
+            </div>
           </div>
-          <button class="btn btn-hero" data-ir="nueva"><i class="ti ti-file-plus"></i> Nueva cotización</button>
+          <figure class="dash-hero-foto" aria-hidden="true"><img src="./img/banner-login.jpg" alt=""/></figure>
         </div>
 
-        <div class="stat-grid">
-          <div class="stat-card"><div class="stat-icono azul"><i class="ti ti-file-text"></i></div><div><div class="stat-num" id="stat-total">0</div><div class="stat-label">Cotizaciones totales</div></div></div>
-          <div class="stat-card"><div class="stat-icono celeste"><i class="ti ti-calendar-week"></i></div><div><div class="stat-num" id="stat-semana">0</div><div class="stat-label">Últimos 7 días</div></div></div>
-          <div class="stat-card"><div class="stat-icono verde"><i class="ti ti-users"></i></div><div><div class="stat-num" id="stat-clientes">0</div><div class="stat-label">Clientes</div></div></div>
+        <div class="stat-grid stat-grid-4">
+          <button class="stat-card" data-ir="historial"><div class="stat-icono azul"><i class="ti ti-file-text"></i></div><div><div class="stat-num" id="stat-total">0</div><div class="stat-label">Cotizaciones</div><div class="stat-extra" id="stat-semana">0 esta semana</div></div></button>
+          <button class="stat-card" data-ir-estado="por-emitir"><div class="stat-icono naranja"><i class="ti ti-file-certificate"></i></div><div><div class="stat-num" id="stat-por-emitir">0</div><div class="stat-label">Listas para emitir</div></div></button>
+          <button class="stat-card" data-ir-estado="En revisión"><div class="stat-icono celeste"><i class="ti ti-clock-hour-4"></i></div><div><div class="stat-num" id="stat-revision">0</div><div class="stat-label">En revisión por VRA</div></div></button>
+          <button class="stat-card" data-ir="clientes"><div class="stat-icono verde"><i class="ti ti-users"></i></div><div><div class="stat-num" id="stat-clientes">0</div><div class="stat-label">Clientes</div></div></button>
+        </div>
+
+        <!-- Pagos: se muestra solo si hay links pendientes o pagos recién procesados -->
+        <div class="avisos-pago" id="avisos-pago" style="display:none;">
+          <button type="button" class="aviso-pago pendiente" data-ir-estado="pago-pendiente" id="aviso-pendientes">
+            <i class="ti ti-clock-dollar"></i>
+            <span><strong id="aviso-pendientes-num">0</strong> <span id="aviso-pendientes-texto">pendientes de pago</span><small>Se revisan solos cada 2 minutos</small></span>
+            <i class="ti ti-chevron-right"></i>
+          </button>
+          <button type="button" class="aviso-pago pagado" data-ir-estado="pagadas" id="aviso-pagadas">
+            <i class="ti ti-circle-check"></i>
+            <span><strong id="aviso-pagadas-num">0</strong> <span id="aviso-pagadas-texto">con pago procesado</span><small>El cliente ya pagó</small></span>
+            <i class="ti ti-chevron-right"></i>
+          </button>
         </div>
 
         <div class="dash-grid">
@@ -188,10 +203,14 @@
       <section class="view-panel" data-view-panel="nueva">
         <div id="alert-nueva" class="alert"></div>
 
-        <div class="empty-state" id="nueva-sin-cliente">
-          <i class="ti ti-user-plus"></i>
-          Primero selecciona o crea un cliente en la pestaña Clientes.
-          <div style="margin-top:14px;"><button class="btn btn-primary" data-ir="clientes"><i class="ti ti-users"></i> Ir a Clientes</button></div>
+        <div class="card" id="nueva-sin-cliente">
+          <div class="card-title"><i class="ti ti-user-search"></i> ¿A quién vas a cotizar?</div>
+          <div class="card-subtitle">Busca un cliente que ya registraste o crea uno nuevo.</div>
+          <div class="hist-toolbar">
+            <input type="text" class="input-field" id="nueva-buscar-cliente" placeholder="Nombre, cédula o teléfono..." autocomplete="off"/>
+            <button type="button" class="btn btn-primary" id="btn-nuevo-cliente-2"><i class="ti ti-user-plus"></i> Nuevo cliente</button>
+          </div>
+          <div id="nueva-clientes-lista"></div>
         </div>
 
         <form id="form-cotizacion" novalidate style="display:none;">
@@ -202,7 +221,7 @@
                 <div class="hist-name" id="cliente-sel-nombre">—</div>
                 <div class="hist-sub">Cédula: <span id="cliente-sel-cedula">—</span></div>
               </div>
-              <button type="button" class="btn btn-secondary" data-ir="clientes"><i class="ti ti-switch-horizontal"></i> Cambiar cliente</button>
+              <button type="button" class="btn btn-secondary" id="btn-cambiar-cliente"><i class="ti ti-switch-horizontal"></i> Cambiar cliente</button>
             </div>
           </div>
 
@@ -305,6 +324,7 @@
             <input type="text" class="input-field" id="hist-buscar" placeholder="Buscar por cliente, número, marca o modelo..."/>
             <select class="input-field" id="hist-estado"><option value="">Todos los estados</option></select>
           </div>
+          <div id="alert-historial" class="alert"></div>
           <div id="historial-lista"></div>
         </div>
       </section>
@@ -342,19 +362,23 @@
       <button type="button" class="modal-close" id="btn-cerrar-cliente" aria-label="Cerrar"><i class="ti ti-x"></i></button>
     </div>
     <div class="form-grid">
-      <div class="field" data-field="cedula">
+      <div class="field full" data-field="cedula">
         <label>Cédula <span class="req">*</span></label>
-        <input type="text" class="input-field" id="nc-cedula" placeholder="000-0000000-0" inputmode="numeric" maxlength="13"/>
-        <small class="err-msg"></small>
-      </div>
-      <div class="field" data-field="telefono">
-        <label>Teléfono <span class="req">*</span></label>
-        <input type="tel" class="input-field" id="nc-telefono" placeholder="809-555-1234" maxlength="12"/>
+        <div class="input-con-boton">
+          <input type="text" class="input-field" id="nc-cedula" placeholder="000-0000000-0" inputmode="numeric" maxlength="13" autocomplete="off"/>
+          <button type="button" class="btn btn-secondary" id="btn-consultar-cedula"><i class="ti ti-id-badge-2"></i> Consultar JCE</button>
+        </div>
+        <small class="field-hint" id="nc-cedula-hint"></small>
         <small class="err-msg"></small>
       </div>
       <div class="field full" data-field="nombre">
         <label>Nombre completo <span class="req">*</span></label>
         <input type="text" class="input-field" id="nc-nombre" maxlength="120"/>
+        <small class="err-msg"></small>
+      </div>
+      <div class="field full" data-field="telefono">
+        <label>Teléfono <span class="req">*</span></label>
+        <input type="tel" class="input-field" id="nc-telefono" placeholder="809-555-1234" maxlength="12"/>
         <small class="err-msg"></small>
       </div>
       <div class="field full" data-field="correo">
@@ -371,6 +395,81 @@
     <div id="alert-cliente" class="alert"></div>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary" id="btn-guardar-cliente">Guardar y cotizar</button>
+    </div>
+  </form>
+</div>
+
+<!-- ══════════ MODAL: CONFIRMAR ══════════ -->
+<div class="overlay" id="modal-confirmar">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="confirmar-titulo">
+    <div class="confirmar-icono"><i class="ti ti-help-circle"></i></div>
+    <div class="confirmar-titulo" id="confirmar-titulo"></div>
+    <p class="confirmar-texto" id="confirmar-texto"></p>
+    <div class="form-actions">
+      <button type="button" class="btn btn-secondary" id="confirmar-no">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="confirmar-si">Aceptar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ MODAL: PROCEDER A EMITIR ══════════ -->
+<div class="overlay" id="modal-emitir">
+  <form class="modal wide" id="form-emitir" novalidate>
+    <div class="modal-header">
+      <div>
+        <div class="card-title" style="margin:0;"><i class="ti ti-file-certificate"></i> Proceder a emitir</div>
+        <div class="card-subtitle" id="emitir-resumen" style="margin:4px 0 0;"></div>
+      </div>
+      <button type="button" class="modal-close" id="btn-cerrar-emitir" aria-label="Cerrar"><i class="ti ti-x"></i></button>
+    </div>
+
+    <!-- Solo Full -->
+    <div id="emitir-full" style="display:none;">
+      <div class="card-title"><i class="ti ti-building-bank"></i> Aseguradora elegida</div>
+      <div class="card-subtitle">Según la cotización que te envió VRA, elige con cuál aseguradora se emite y el monto que cotizó.</div>
+      <div class="form-grid">
+        <div class="field" data-field="aseguradora">
+          <label>Aseguradora <span class="req">*</span></label>
+          <select class="input-field" id="em-aseguradora"></select>
+          <small class="err-msg"></small>
+        </div>
+        <div class="field" data-field="montoFull">
+          <label>Monto cotizado (RD$) <span class="req">*</span></label>
+          <input type="text" class="input-field" id="em-monto" inputmode="decimal" placeholder="0.00"/>
+          <small class="err-msg"></small>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ley + Extensión y Full -->
+    <div id="emitir-fotos" style="display:none;">
+      <div class="card-title" style="margin-top:6px;"><i class="ti ti-camera"></i> Inspección del vehículo</div>
+      <div class="card-subtitle">Toma cada foto con buena luz y el vehículo completo en cuadro. Toca una casilla para tomarla o elegirla de la galería.</div>
+      <div class="photo-progress">
+        <div class="photo-progress-top">
+          <span class="ppc-label"><i class="ti ti-photo"></i> Fotos requeridas</span>
+          <span class="ppc-count" id="em-foto-count">0 / 14</span>
+        </div>
+        <div class="photo-progress-track"><div class="photo-progress-fill" id="em-foto-fill"></div></div>
+      </div>
+      <div class="photo-grid" id="em-photo-grid"></div>
+      <input type="file" id="em-input-foto" accept="image/*" style="display:none"/>
+    </div>
+
+    <div class="card-title" style="margin-top:6px;"><i class="ti ti-files"></i> Documentos del cliente <span class="req">*</span></div>
+    <div class="card-subtitle">Sube la matrícula, la licencia y la cédula (imágenes o PDF, máx. 10 MB cada uno).</div>
+    <div class="doc-upload-zone" id="em-doc-zone" role="button" tabindex="0">
+      <div class="doc-upload-icon"><i class="ti ti-upload"></i></div>
+      <div class="doc-upload-text">Toca para subir documentos</div>
+      <div class="doc-upload-hint">Matrícula · Licencia · Cédula</div>
+      <input type="file" id="em-input-docs" accept="image/*,application/pdf" multiple style="display:none"/>
+    </div>
+    <div class="documentos-list" id="em-docs-lista"></div>
+
+    <div id="alert-emitir" class="alert" style="margin-top:14px;"></div>
+    <div class="form-actions" style="margin-top:14px;">
+      <button type="button" class="btn btn-secondary" id="btn-cancelar-emitir">Cancelar</button>
+      <button type="submit" class="btn btn-primary" id="btn-enviar-emitir"><i class="ti ti-send"></i> Enviar a revisión</button>
     </div>
   </form>
 </div>

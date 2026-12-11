@@ -1,12 +1,24 @@
 /* Clientes (formulario Contactos de Zoho).
-   GET  /api/clientes   → clientes del distribuidor (todos si es admin)
-   POST /api/clientes   → crea uno; no permite duplicar la cédula */
+   GET  /api/clientes                    → clientes del distribuidor (todos si es admin)
+   POST /api/clientes/consultar-cedula   → nombre oficial en JCE
+   POST /api/clientes                    → crea uno; no permite duplicar la cédula.
+                                           Con JCE configurado, el nombre que se guarda
+                                           es el oficial (no el que mande el navegador). */
 const express = require("express");
+const rateLimit = require("express-rate-limit");
 const config = require("../config");
 const zoho = require("../zoho");
+const jce = require("../jce");
 const { hoyZoho, nombreZoho, textoDe, soloDigitos, fechaISO } = require("../util");
 
 const router = express.Router();
+
+// Cada consulta a JCE cuesta: límite por distribuidor
+const limiteJCE = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: req => `jce:${req.usuario.id}`,
+  message: { error: "Demasiadas consultas de cédula. Espera unos minutos." },
+});
 const REPORTE = config.reportes.contactos;
 const FORM = config.formularios.contacto;
 const F = {
@@ -58,6 +70,40 @@ router.get("/", async (req, res) => {
   res.json(lista);
 });
 
+router.post("/consultar-cedula", limiteJCE, async (req, res) => {
+  if (!jce.jceConfigurado()) return res.json({ disponible: false });
+  const cedula = soloDigitos(req.body?.cedula);
+  if (cedula.length !== 11) return res.status(400).json({ error: "La cédula debe tener 11 dígitos." });
+
+  let r;
+  try {
+    r = await jce.consultarCedula(cedula);
+  } catch (e) {
+    console.error("JCE:", e.message);
+    return res.status(502).json({ error: "No se pudo consultar la JCE. Intenta de nuevo en unos minutos." });
+  }
+  if (!r.encontrado) return res.status(404).json({ error: "No se encontró esa cédula en la JCE. Verifica el número." });
+  res.json({ disponible: true, nombre: r.nombre, letrasPerdidas: r.letrasPerdidas });
+});
+
+/* Con JCE configurado, devuelve el nombre que se debe guardar o
+   { error } si la cédula no existe o la corrección no es válida. */
+async function nombreOficial(cedula, nombreEnviado) {
+  if (!jce.jceConfigurado()) return { nombre: nombreEnviado };
+  let r;
+  try {
+    r = await jce.consultarCedula(cedula);
+  } catch (e) {
+    console.error("JCE:", e.message);
+    return { status: 502, error: "No se pudo consultar la JCE para verificar el nombre. Intenta de nuevo." };
+  }
+  if (!r.encontrado) return { errores: { cedula: "No se encontró esa cédula en la JCE." } };
+  if (!r.letrasPerdidas) return { nombre: r.nombre };
+  // La JCE devolvió letras ilegibles: se acepta la corrección solo de esas letras
+  if (jce.correccionValida(r.nombre, nombreEnviado) && !jce.tieneLetrasPerdidas(nombreEnviado)) return { nombre: nombreEnviado };
+  return { errores: { nombre: 'Corrige solo las letras marcadas con "?" del nombre.' } };
+}
+
 router.post("/", async (req, res) => {
   const b = req.body || {};
   const datos = {
@@ -84,6 +130,11 @@ router.post("/", async (req, res) => {
     // No se revelan datos de clientes de otro vendedor/distribuidor
     return res.status(409).json({ error: "Esa cédula ya está registrada por otro vendedor. Contacta a Seguros VRA." });
   }
+
+  const oficial = await nombreOficial(datos.cedula, datos.nombre);
+  if (oficial.status) return res.status(oficial.status).json({ error: oficial.error });
+  if (oficial.errores) return res.status(400).json({ error: "Revisa los campos marcados.", errores: oficial.errores });
+  datos.nombre = oficial.nombre;
 
   const creado = await zoho.addRecord(FORM, {
     [F.cedula]: cedulaFormateada(datos.cedula),

@@ -84,6 +84,27 @@ function marcarErrores(contenedor, errores = {}) {
   });
 }
 
+/* Ventana de confirmación con el diseño del portal (en vez de confirm()).
+   Devuelve una promesa: true si acepta, false si cancela. */
+function confirmar(texto, { titulo = "¿Continuar?", aceptar = "Aceptar" } = {}) {
+  return new Promise(resolver => {
+    $("confirmar-titulo").textContent = titulo;
+    $("confirmar-texto").textContent = texto;
+    $("confirmar-si").textContent = aceptar;
+    const overlay = $("modal-confirmar");
+    const cerrar = valor => {
+      overlay.classList.remove("active");
+      $("confirmar-si").onclick = $("confirmar-no").onclick = overlay.onclick = null;
+      resolver(valor);
+    };
+    $("confirmar-si").onclick = () => cerrar(true);
+    $("confirmar-no").onclick = () => cerrar(false);
+    overlay.onclick = ev => { if (ev.target === overlay) cerrar(false); };
+    overlay.classList.add("active");
+    $("confirmar-si").focus();
+  });
+}
+
 function vacio(msg, icono = "ti-inbox") {
   return `<div class="empty-state"><i class="ti ${icono}"></i>${msg}</div>`;
 }
@@ -115,6 +136,9 @@ let beneficiosElegidos = new Set();
 ═══════════════════════════════════════════════ */
 function mostrarLogin() {
   usuario = null;
+  // Si la sesión venció con una ventana abierta, que no quede encima del login
+  document.querySelectorAll(".overlay.active").forEach(o => o.classList.remove("active"));
+  emitir = null;
   $("app-shell").style.display = "none";
   $("login-screen").style.display = "";   // el CSS decide (grilla de 2 columnas / 1 en celular)
 }
@@ -158,7 +182,12 @@ async function login(ev) {
 async function logout() {
   await api("/logout", { metodo: "POST" }).catch(() => {});
   $("dropdown-menu").classList.remove("show");
+  // Que no queden datos del usuario anterior en pantalla (equipo compartido)
   clienteActual = null;
+  cotizaciones = [];
+  clientes = [];
+  ["dash-recientes", "historial-lista", "clientes-lista", "nueva-clientes-lista"].forEach(id => $(id).innerHTML = "");
+  ["alert-historial", "alert-nueva"].forEach(id => limpiarAlerta($(id)));
   mostrarLogin();
 }
 
@@ -174,6 +203,7 @@ async function cargarDatos() {
     renderDashboard();
     renderHistorial();
     renderClientes();
+    revisarPagos();
   } catch (e) {
     console.error(e);
     alerta($("alert-nueva"), `No se pudieron cargar los datos: ${e.message}`, "err");
@@ -191,28 +221,93 @@ function itemCotizacion(c, { acciones = false } = {}) {
     ? (c.prima != null ? formatoRD(c.prima) : `Valor asegurado ${formatoRD(c.valorAsegurado)}`)
     : formatoRD(c.prima);
   const puedeEnviarACotizar = acciones && Reglas.esSeguroFull(c.tipoSeguro) && c.estado === ESTADOS.GUARDADA;
+  const puedeEmitir = acciones && Reglas.puedeProcederAEmitir(c.tipoSeguro, c.estado);
+  const linkMuerto = c.estadoPago === "vencido" || c.estadoPago === "anulado";
+  const puedeLink = acciones && (!c.linkPago || linkMuerto) && catalogos?.cobrosDisponible && Reglas.puedeGenerarLinkPago(c.tipoSeguro, c.estado, c.prima);
+  const id = escapar(c.id);
+  const pago = PAGO_INFO[c.estadoPago];
+  const bloquePago = !pago ? "" : `
+    <div class="pago-linea ${pago.clase}">
+      <span class="pago-estado"><i class="ti ${pago.icono}"></i> ${pago.texto}${c.pagoVerificadoEn && c.estadoPago === "pendiente" ? `<span class="pago-hora"> · revisado ${horaCorta(c.pagoVerificadoEn)}</span>` : ""}</span>
+      ${acciones && c.estadoPago === "pendiente" ? `<span class="pago-acciones">
+        <button class="btn-link" data-link-copiar="${id}"><i class="ti ti-copy"></i> Copiar link</button>
+        <button class="btn-link" data-link-verificar="${id}"><i class="ti ti-refresh"></i> Verificar ahora</button>
+      </span>` : ""}
+    </div>`;
 
   return `<div class="hist-item" style="cursor:default;">
+    <div class="hist-avatar ${Reglas.esSeguroFull(c.tipoSeguro) ? "full" : ""}" aria-hidden="true">${c.cliente ? escapar(iniciales(c.cliente)) : `<i class="ti ti-user"></i>`}</div>
     <div class="hist-main">
       <div class="hist-name">${escapar(c.cliente || "Sin nombre")}</div>
       <div class="hist-sub">${escapar([c.marca, c.modelo, c.anio].filter(Boolean).join(" "))}${c.tipoVehiculo ? " · " + escapar(c.tipoVehiculo) : ""}</div>
       <div class="hist-sub">${escapar(c.numero)} · ${monto}</div>
       <span class="estado-badge ${info.clase}"><i class="ti ${info.icono}"></i> ${escapar(c.estado)}</span>
       ${c.estado === ESTADOS.DECLINADA && c.motivoDeclinacion ? `<div class="hist-sub" style="color:var(--err);">Motivo: ${escapar(c.motivoDeclinacion)}</div>` : ""}
+      ${bloquePago}
     </div>
     <div class="hist-meta">
       ${badgeSeguro(c.tipoSeguro)}
       <div class="hist-date">${fechaCorta(c.fecha)}</div>
-      ${puedeEnviarACotizar ? `<button class="btn btn-secondary" style="margin-top:8px;padding:6px 12px;font-size:.72rem;" data-enviar-a-cotizar="${escapar(c.id)}"><i class="ti ti-send"></i> Enviar a cotizar</button>` : ""}
+      ${puedeEnviarACotizar ? `<button class="btn btn-secondary btn-accion-lista" data-enviar-a-cotizar="${escapar(c.id)}"><i class="ti ti-send"></i> Enviar a cotizar</button>` : ""}
+      ${puedeLink ? `<button class="btn btn-primary btn-accion-lista" data-link-generar="${id}"><i class="ti ti-link"></i> ${linkMuerto ? "Generar nuevo link" : "Generar link de pago"}</button>` : ""}
+      ${puedeEmitir ? `<button class="btn btn-primary btn-accion-lista" data-emitir="${escapar(c.id)}"><i class="ti ti-file-certificate"></i> ${c.estado === ESTADOS.DECLINADA ? "Reintentar emisión" : "Proceder a emitir"}</button>` : ""}
     </div>
   </div>`;
 }
 
+const listaParaEmitir = c => Reglas.puedeProcederAEmitir(c.tipoSeguro, c.estado);
+const FILTRO_POR_EMITIR = "__por_emitir";
+const FILTRO_PAGO_PENDIENTE = "__pago_pendiente";
+const FILTRO_PAGADAS = "__pagadas";
+const FILTROS_ESPECIALES = {
+  [FILTRO_POR_EMITIR]: ["Listas para emitir", listaParaEmitir],
+  [FILTRO_PAGO_PENDIENTE]: ["Pendientes de pago", c => c.estadoPago === "pendiente"],
+  [FILTRO_PAGADAS]: ["Pago procesado", c => c.estadoPago === "pagado"],
+};
+
+const PAGO_INFO = {
+  pagado:    { texto: "Pago procesado", icono: "ti-circle-check", clase: "pagado" },
+  pendiente: { texto: "Link enviado · pendiente de pago", icono: "ti-clock-dollar", clase: "pendiente" },
+  vencido:   { texto: "El link venció sin pagarse", icono: "ti-clock-x", clase: "muerto" },
+  anulado:   { texto: "El link fue anulado", icono: "ti-ban", clase: "muerto" },
+};
+
+function horaCorta(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  const hoy = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString("es-DO", hoy ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
 function renderDashboard() {
   const hace7 = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const semana = cotizaciones.filter(c => (c.fecha || "") >= hace7).length;
   $("stat-total").textContent = cotizaciones.length;
-  $("stat-semana").textContent = cotizaciones.filter(c => (c.fecha || "") >= hace7).length;
+  $("stat-semana").textContent = `${semana} esta semana`;
+  $("stat-por-emitir").textContent = cotizaciones.filter(listaParaEmitir).length;
+  $("stat-revision").textContent = cotizaciones.filter(c => c.estado === ESTADOS.EN_REVISION).length;
   $("stat-clientes").textContent = clientes.length;
+
+  const pendientes = cotizaciones.filter(c => c.estadoPago === "pendiente").length;
+  const pagadas = cotizaciones.filter(c => c.estadoPago === "pagado").length;
+  $("avisos-pago").style.display = pendientes || pagadas ? "" : "none";
+  $("aviso-pendientes").style.display = pendientes ? "" : "none";
+  $("aviso-pagadas").style.display = pagadas ? "" : "none";
+  $("aviso-pendientes-num").textContent = pendientes;
+  $("aviso-pendientes-texto").textContent = pendientes === 1 ? "cotización pendiente de pago" : "cotizaciones pendientes de pago";
+  $("aviso-pagadas-num").textContent = pagadas;
+  $("aviso-pagadas-texto").textContent = pagadas === 1 ? "cotización con pago procesado" : "cotizaciones con pago procesado";
+
+  // Resumen del día en el saludo: lo que el distribuidor tiene que atender
+  const porEmitir = cotizaciones.filter(listaParaEmitir).length;
+  const partes = [];
+  if (porEmitir) partes.push(`${porEmitir} ${porEmitir === 1 ? "cotización lista" : "cotizaciones listas"} para emitir`);
+  if (pendientes) partes.push(`${pendientes} ${pendientes === 1 ? "pago pendiente" : "pagos pendientes"}`);
+  $("dash-resumen").textContent = partes.length
+    ? `Tienes ${partes.join(" y ")}.`
+    : cotizaciones.length ? "Todo al día. Cotiza, da seguimiento a tus clientes y acompáñalos hasta la emisión de su póliza."
+    : "Empieza registrando a tu primer cliente y cotízale en menos de un minuto.";
+
   const recientes = cotizaciones.slice(0, 5);
   $("dash-recientes").innerHTML = recientes.length ? recientes.map(c => itemCotizacion(c)).join("") : vacio("Aún no hay cotizaciones.");
 }
@@ -220,16 +315,22 @@ function renderDashboard() {
 /* ═══════════════════════════════════════════════
    COTIZACIONES (historial)
 ═══════════════════════════════════════════════ */
-function renderHistorial() {
+// estadoForzado: para abrir la lista ya filtrada (desde las tarjetas del inicio)
+function renderHistorial(estadoForzado) {
   const sel = $("hist-estado");
-  const actual = sel.value;
-  const estados = [...new Set(cotizaciones.map(c => c.estado))];
-  sel.innerHTML = `<option value="">Todos los estados</option>` + estados.map(e => `<option>${escapar(e)}</option>`).join("");
-  sel.value = estados.includes(actual) ? actual : "";
+  const actual = typeof estadoForzado === "string" ? estadoForzado : sel.value;
+  const especial = FILTROS_ESPECIALES[actual];
+  const estados = [...new Set([...cotizaciones.map(c => c.estado), ...(actual && !especial ? [actual] : [])])];
+  sel.innerHTML = `<option value="">Todos los estados</option>` +
+    Object.entries(FILTROS_ESPECIALES).map(([v, [texto]]) => `<option value="${v}">${texto}</option>`).join("") +
+    `<option disabled>──────────</option>` +
+    estados.map(e => `<option>${escapar(e)}</option>`).join("");
+  sel.value = especial || estados.includes(actual) ? actual : "";
 
+  const filtro = FILTROS_ESPECIALES[sel.value]?.[1];
   const q = $("hist-buscar").value.trim().toLowerCase();
   const lista = cotizaciones.filter(c =>
-    (!sel.value || c.estado === sel.value) &&
+    (!sel.value || (filtro ? filtro(c) : c.estado === sel.value)) &&
     (!q || [c.cliente, c.numero, c.marca, c.modelo].join(" ").toLowerCase().includes(q)));
 
   $("historial-lista").innerHTML = lista.length
@@ -239,53 +340,463 @@ function renderHistorial() {
 
 async function enviarACotizar(id) {
   const c = cotizaciones.find(x => x.id === id);
-  if (!c || !confirm(`¿Enviar la cotización de ${c.cliente} (${c.marca} ${c.modelo}) para que sea cotizada con las aseguradoras?`)) return;
+  if (!c) return;
+  const ok = await confirmar(
+    `VRA cotizará el vehículo de ${c.cliente || "este cliente"} (${[c.marca, c.modelo, c.anio].filter(Boolean).join(" ")}) con las aseguradoras. Cuando esté listo, la cotización pasará a "Cotizado" y podrás proceder a emitir.`,
+    { titulo: "Enviar a cotizar", aceptar: "Enviar a cotizar" });
+  if (!ok) return;
   mostrarCargando("Enviando a cotizar...");
   try {
     const actualizada = await api(`/cotizaciones/${encodeURIComponent(id)}/enviar-a-cotizar`, { metodo: "POST" });
     Object.assign(c, actualizada);
     renderHistorial();
     renderDashboard();
+    if ($("cotizacion-guardada").style.display === "block") switchView("historial");
+    alerta($("alert-historial"), `Listo: la cotización ${c.numero} se envió a cotizar con las aseguradoras.`, "ok");
   } catch (e) {
-    alert(e.message);
+    switchView("historial");
+    alerta($("alert-historial"), e.message, "err");
   } finally {
     ocultarCargando();
   }
 }
 
 /* ═══════════════════════════════════════════════
+   LINK DE PAGO
+   Lo crea el servidor con la API de cobros (el monto es la prima guardada
+   en Zoho). Al guardarse, Zoho le envía el link al cliente por correo.
+═══════════════════════════════════════════════ */
+async function generarLinkPago(id) {
+  const c = cotizaciones.find(x => x.id === id);
+  if (!c) return;
+  const ok = await confirmar(
+    `Se generará un link de pago por ${formatoRD(c.prima)} para ${c.cliente || "el cliente"} (${c.numero}). Zoho se lo enviará por correo automáticamente.`,
+    { titulo: "Generar link de pago", aceptar: "Generar link" });
+  if (!ok) return;
+  mostrarCargando("Generando el link de pago...");
+  try {
+    const r = await api(`/cotizaciones/${encodeURIComponent(id)}/link-pago`, { metodo: "POST" });
+    Object.assign(c, r);
+    renderHistorial();
+    renderDashboard();
+    switchView("historial");
+    alerta($("alert-historial"), r.yaExistia
+      ? `Esta cotización ya tenía un link de pago. Puedes copiarlo desde la lista.`
+      : `Link de pago generado para ${c.numero}. El cliente lo recibirá por correo; también puedes copiarlo y enviárselo.`, "ok");
+  } catch (e) {
+    switchView("historial");
+    // Si se creó pero no se guardó en Zoho, se muestra el link para no perderlo
+    alerta($("alert-historial"), e.datos?.linkPago ? `${e.message} Link: ${e.datos.linkPago}` : e.message, "err");
+  } finally {
+    ocultarCargando();
+  }
+}
+
+/* Revisión automática: el servidor consulta los links pendientes y
+   devuelve los que cambiaron (pagado, vencido o anulado). */
+let revisandoPagos = false;
+async function revisarPagos() {
+  if (revisandoPagos || document.visibilityState !== "visible") return;
+  if (!catalogos?.cobrosDisponible || !cotizaciones.some(c => c.estadoPago === "pendiente")) return;
+  revisandoPagos = true;
+  try {
+    const { cambios } = await api("/cotizaciones/pagos/revisar", { metodo: "POST" });
+    if (!cambios?.length) return;
+    cambios.forEach(nueva => {
+      const c = cotizaciones.find(x => x.id === nueva.id);
+      if (c) Object.assign(c, nueva);
+    });
+    renderDashboard();
+    renderHistorial();
+    const pagadas = cambios.filter(c => c.estadoPago === "pagado");
+    if (pagadas.length) {
+      aviso(pagadas.length === 1
+        ? `¡Pago procesado! ${pagadas[0].cliente || "Tu cliente"} pagó la cotización ${pagadas[0].numero}.`
+        : `¡${pagadas.length} pagos procesados! ${pagadas.map(c => c.numero).join(", ")}.`, "ok");
+    }
+    const muertas = cambios.filter(c => c.estadoPago !== "pagado");
+    if (muertas.length) aviso(`${muertas.map(c => c.numero).join(", ")}: el link de pago ya no sirve. Genera uno nuevo desde Cotizaciones.`, "err");
+  } catch (e) {
+    // Silencioso: se reintenta en la próxima vuelta (la sesión vencida la maneja api())
+    console.warn("Revisión de pagos:", e.message);
+  } finally {
+    revisandoPagos = false;
+  }
+}
+
+/* Aviso flotante (abajo a la derecha; en celular, sobre el menú) */
+function aviso(texto, tipo = "ok") {
+  const el = document.createElement("div");
+  el.className = `aviso-flotante ${tipo}`;
+  el.setAttribute("role", "status");
+  el.innerHTML = `<i class="ti ti-${tipo === "ok" ? "circle-check" : "alert-triangle"}"></i><span></span><button type="button" aria-label="Cerrar"><i class="ti ti-x"></i></button>`;
+  el.querySelector("span").textContent = texto;
+  el.querySelector("button").addEventListener("click", () => el.remove());
+  let pila = $("avisos-flotantes");
+  if (!pila) { pila = document.createElement("div"); pila.id = "avisos-flotantes"; document.body.appendChild(pila); }
+  pila.appendChild(el);
+  setTimeout(() => el.remove(), 12000);
+}
+
+async function copiarLinkPago(id) {
+  const c = cotizaciones.find(x => x.id === id);
+  if (!c?.linkPago) return;
+  try {
+    await navigator.clipboard.writeText(c.linkPago);
+    alerta($("alert-historial"), `Link de ${c.numero} copiado. Pégalo en WhatsApp o en un correo para el cliente.`, "ok");
+  } catch {
+    alerta($("alert-historial"), `Copia este link: ${c.linkPago}`, "info");
+  }
+}
+
+async function verificarPago(id) {
+  const c = cotizaciones.find(x => x.id === id);
+  if (!c) return;
+  mostrarCargando("Consultando el pago...");
+  try {
+    const r = await api(`/cotizaciones/${encodeURIComponent(id)}/link-pago/verificar`, { metodo: "POST" });
+    Object.assign(c, r);
+    renderHistorial();
+    renderDashboard();
+    const textos = {
+      pagado: [`¡Pago procesado! ${c.cliente || "El cliente"} ya pagó la cotización ${c.numero}.`, "ok"],
+      vencido: [`El link de ${c.numero} venció sin pagarse. Puedes generar uno nuevo.`, "err"],
+      anulado: [`El link de ${c.numero} fue anulado. Puedes generar uno nuevo.`, "err"],
+    };
+    const [texto, tipo] = textos[r.estadoPago] || [`La cotización ${c.numero} todavía está pendiente de pago.`, "info"];
+    alerta($("alert-historial"), texto, tipo);
+  } catch (e) {
+    alerta($("alert-historial"), e.message, "err");
+  } finally {
+    ocultarCargando();
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   PROCEDER A EMITIR
+   Fotos de inspección (Ley + Extensión y Full) + documentos del cliente
+   (+ aseguradora y monto en Full). Todo se manda en un solo envío; el
+   servidor sube los archivos a Zoho y, si suben todos, pasa la
+   cotización a "En revisión".
+═══════════════════════════════════════════════ */
+const MAX_MB_ARCHIVO = 10;
+let emitir = null;   // { cotizacion, fotos: { key: { blob, url } }, docs: [{ id, blob, nombre, url, esPdf }], fotoKey }
+
+function abrirEmitir(id) {
+  const c = cotizaciones.find(x => x.id === id);
+  if (!c) return;
+  cerrarEmitir();
+  emitir = { cotizacion: c, fotos: {}, docs: [], fotoKey: null };
+
+  $("emitir-resumen").textContent = `${c.numero} · ${c.cliente} · ${[c.marca, c.modelo, c.anio].filter(Boolean).join(" ")} · ${c.tipoSeguro}`;
+
+  const esFull = Reglas.esSeguroFull(c.tipoSeguro);
+  $("emitir-full").style.display = esFull ? "" : "none";
+  if (esFull) {
+    $("em-aseguradora").innerHTML = '<option value="">Selecciona...</option>' +
+      catalogos.aseguradoras.map(a => `<option value="${escapar(a.id)}">${escapar(a.nombre)}</option>`).join("");
+    $("em-monto").value = "";
+  }
+  $("emitir-fotos").style.display = Reglas.requiereInspeccion(c.tipoSeguro) ? "" : "none";
+
+  marcarErrores($("form-emitir"));
+  limpiarAlerta($("alert-emitir"));
+  renderFotosEmitir();
+  renderDocsEmitir();
+  $("modal-emitir").classList.add("active");
+}
+
+function cerrarEmitir() {
+  if (emitir) {
+    Object.values(emitir.fotos).forEach(f => URL.revokeObjectURL(f.url));
+    emitir.docs.forEach(d => d.url && URL.revokeObjectURL(d.url));
+  }
+  emitir = null;
+  $("modal-emitir").classList.remove("active");
+}
+
+function renderFotosEmitir(invalidas = []) {
+  const fotos = Reglas.FOTOS_INSPECCION;
+  const listas = fotos.filter(f => emitir.fotos[f.key]).length;
+  $("em-foto-count").textContent = `${listas} / ${fotos.length}`;
+  $("em-foto-fill").style.width = `${(listas / fotos.length) * 100}%`;
+
+  $("em-photo-grid").innerHTML = fotos.map((f, i) => {
+    const foto = emitir.fotos[f.key];
+    return `<div class="photo-tile ${foto ? "filled" : ""} ${invalidas.includes(f.key) ? "invalid" : ""}" data-foto="${f.key}" role="button" tabindex="0" title="${escapar(f.label)}">
+      ${foto
+        ? `<img class="ph-preview" src="${foto.url}" alt="${escapar(f.label)}"/>
+           <button type="button" class="ph-quitar" data-quitar-foto="${f.key}" aria-label="Quitar foto"><i class="ti ti-x"></i></button>
+           <div class="ph-overlay" style="opacity:1;"><span>${escapar(f.label)}</span></div>`
+        : `<span class="ph-num">${i + 1}</span>
+           <div class="ph-icon-wrap"><i class="ti ${f.icon} ph-icon"></i></div>
+           <div class="ph-label">${escapar(f.label)}</div>`}
+    </div>`;
+  }).join("");
+}
+
+function renderDocsEmitir() {
+  $("em-docs-lista").innerHTML = emitir.docs.map(d => `
+    <div class="documento-item">
+      ${d.esPdf ? `<div class="documento-icon"><i class="ti ti-file-type-pdf"></i></div>` : `<img class="documento-thumb" src="${d.url}" alt=""/>`}
+      <div class="documento-info">
+        <div class="documento-nombre">${escapar(d.nombre)}</div>
+        <div class="documento-tipo">${d.esPdf ? "PDF" : "Imagen"} · ${(d.blob.size / 1024 / 1024).toFixed(1)} MB</div>
+      </div>
+      <button type="button" class="documento-remove" data-quitar-doc="${d.id}" aria-label="Quitar documento"><i class="ti ti-trash"></i></button>
+    </div>`).join("");
+}
+
+/* Las fotos del celular pesan 3–8 MB: se reducen a 1600 px en JPEG
+   antes de subirlas (se ven igual de bien y suben mucho más rápido). */
+async function comprimirImagen(archivo, maxLado = 1600, calidad = 0.82) {
+  let imagen;
+  try {
+    imagen = await createImageBitmap(archivo, { imageOrientation: "from-image" });
+  } catch {
+    throw new Error("No se pudo leer la imagen. Usa una foto JPG o PNG.");
+  }
+  const escala = Math.min(1, maxLado / Math.max(imagen.width, imagen.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(imagen.width * escala);
+  canvas.height = Math.round(imagen.height * escala);
+  canvas.getContext("2d").drawImage(imagen, 0, 0, canvas.width, canvas.height);
+  imagen.close?.();
+  return new Promise((ok, falla) => canvas.toBlob(b => b ? ok(b) : falla(new Error("No se pudo procesar la imagen.")), "image/jpeg", calidad));
+}
+
+async function elegirFoto(archivo) {
+  const key = emitir?.fotoKey;
+  if (!archivo || !key) return;
+  const tile = document.querySelector(`[data-foto="${key}"]`);
+  tile?.classList.add("procesando");
+  const actual = emitir;
+  actual.procesando = (actual.procesando || 0) + 1;
+  try {
+    const blob = await comprimirImagen(archivo).finally(() => actual.procesando--);
+    if (emitir !== actual) return;   // se cerró la ventana mientras se procesaba
+    if (emitir.fotos[key]) URL.revokeObjectURL(emitir.fotos[key].url);
+    emitir.fotos[key] = { blob, url: URL.createObjectURL(blob) };
+    renderFotosEmitir();
+  } catch (e) {
+    tile?.classList.remove("procesando");
+    alerta($("alert-emitir"), e.message, "err");
+  }
+}
+
+async function agregarDocumentos(archivos) {
+  const alertEl = $("alert-emitir");
+  limpiarAlerta(alertEl);
+  const actual = emitir;
+  actual.procesando = (actual.procesando || 0) + 1;
+  try { await agregarDocumentosUnoAUno(archivos, actual, alertEl); } finally { actual.procesando--; }
+  if (emitir === actual) renderDocsEmitir();
+}
+
+async function agregarDocumentosUnoAUno(archivos, actual, alertEl) {
+  for (const archivo of archivos) {
+    const esPdf = archivo.type === "application/pdf" || /\.pdf$/i.test(archivo.name);
+    try {
+      if (!esPdf && !archivo.type.startsWith("image/")) throw new Error(`"${archivo.name}" no es una imagen ni un PDF.`);
+      const blob = esPdf ? archivo : await comprimirImagen(archivo, 2000, 0.85);
+      if (blob.size > MAX_MB_ARCHIVO * 1024 * 1024) throw new Error(`"${archivo.name}" pesa más de ${MAX_MB_ARCHIVO} MB.`);
+      if (actual.docs.length >= 10) throw new Error("Máximo 10 documentos.");
+      const nombre = esPdf ? archivo.name : archivo.name.replace(/\.[^.]*$/, "") + ".jpg";
+      actual.docs.push({ id: crypto.randomUUID(), blob, nombre, esPdf, url: esPdf ? null : URL.createObjectURL(blob) });
+    } catch (e) {
+      alerta(alertEl, e.message, "err");
+    }
+  }
+}
+
+/* Envío con XMLHttpRequest (no fetch) para mostrar el avance de la subida */
+function enviarFormulario(url, formData, alProgresar) {
+  return new Promise((ok, falla) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = ev => ev.lengthComputable && alProgresar(ev.loaded / ev.total);
+    xhr.upload.onload = () => alProgresar(1);
+    xhr.onload = () => {
+      let json = {};
+      try { json = JSON.parse(xhr.responseText); } catch { /* respuesta sin JSON */ }
+      if (xhr.status === 401) mostrarLogin();
+      xhr.status >= 200 && xhr.status < 300 ? ok(json) : falla(new ErrorApi(json.error || `Error ${xhr.status}`, xhr.status, json));
+    };
+    xhr.onerror = () => falla(new ErrorApi("Se perdió la conexión. Revisa tu internet e intenta de nuevo.", 0, {}));
+    xhr.send(formData);
+  });
+}
+
+async function enviarEmitir(ev) {
+  ev.preventDefault();
+  const c = emitir.cotizacion;
+  const alertEl = $("alert-emitir");
+  const form = $("form-emitir");
+  const esFull = Reglas.esSeguroFull(c.tipoSeguro);
+  const conFotos = Reglas.requiereInspeccion(c.tipoSeguro);
+  if (emitir.procesando) {
+    alerta(alertEl, "Espera un momento: todavía se están procesando fotos o documentos.", "info");
+    return;
+  }
+
+  // Misma validación que el servidor, sin esperar a la red
+  const errores = {};
+  const fotosFaltantes = conFotos ? Reglas.FOTOS_INSPECCION.filter(f => !emitir.fotos[f.key]).map(f => f.key) : [];
+  if (esFull) {
+    if (!$("em-aseguradora").value) errores.aseguradora = "Selecciona la aseguradora.";
+    if (!(numeroDesdeTexto($("em-monto").value) > 0)) errores.montoFull = "Ingresa el monto cotizado.";
+  }
+  marcarErrores(form, errores);
+  renderFotosEmitir(fotosFaltantes);
+  const faltanDocs = !emitir.docs.length;
+  $("em-doc-zone").style.borderColor = faltanDocs ? "var(--err)" : "";
+  if (Object.keys(errores).length || fotosFaltantes.length || faltanDocs) {
+    const partes = [];
+    if (Object.keys(errores).length) partes.push("la aseguradora y el monto");
+    if (fotosFaltantes.length) partes.push(`${fotosFaltantes.length} foto(s) de inspección`);
+    if (faltanDocs) partes.push("los documentos del cliente");
+    alerta(alertEl, `Falta: ${partes.join(", ")}.`, "err");
+    return;
+  }
+
+  const datos = new FormData();
+  if (esFull) {
+    datos.append("aseguradoraId", $("em-aseguradora").value);
+    datos.append("montoFull", String(numeroDesdeTexto($("em-monto").value)));
+  }
+  if (conFotos) Reglas.FOTOS_INSPECCION.forEach(f => datos.append(f.key, emitir.fotos[f.key].blob, `${f.key}.jpg`));
+  emitir.docs.forEach(d => datos.append("documentos", d.blob, d.nombre));
+
+  const btn = $("btn-enviar-emitir");
+  btn.disabled = true;
+  alertEl.innerHTML = `Subiendo archivos... <div class="barra-subida"><div id="em-barra"></div></div>`;
+  alertEl.className = "alert show info";
+  try {
+    const r = await enviarFormulario(`/api/cotizaciones/${encodeURIComponent(c.id)}/proceder-a-emitir`, datos, p => {
+      const barra = $("em-barra");
+      if (barra) barra.style.width = `${Math.round(p * 100)}%`;
+      if (p >= 1) alertEl.firstChild.textContent = "Guardando en Zoho (puede tardar un minuto)... ";
+    });
+    Object.assign(c, { estado: r.estado, aseguradora: r.aseguradora });
+    cerrarEmitir();
+    renderHistorial();
+    renderDashboard();
+    switchView("historial");
+    alerta($("alert-historial"), `Listo: la cotización ${c.numero} se envió a revisión. VRA revisará las fotos y documentos para emitir la póliza.`, "ok");
+  } catch (e) {
+    const errs = e.datos?.errores || {};
+    marcarErrores(form, errs);
+    const fotosMal = Reglas.FOTOS_INSPECCION.map(f => f.key).filter(k => errs[k]);
+    if (fotosMal.length) renderFotosEmitir(fotosMal);
+    alerta(alertEl, errs.documentos || e.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ═══════════════════════════════════════════════
    CLIENTES
 ═══════════════════════════════════════════════ */
-function renderClientes() {
-  const q = $("clientes-buscar").value.trim().toLowerCase();
+function filtrarClientes(texto) {
+  const q = texto.trim().toLowerCase();
   const qDigitos = q.replace(/\D/g, "");
-  const lista = clientes.filter(c => !q
+  return clientes.filter(c => !q
     || c.nombre.toLowerCase().includes(q)
     || (qDigitos && (c.cedula.replace(/\D/g, "").includes(qDigitos) || c.telefono.replace(/\D/g, "").includes(qDigitos))));
+}
 
+function filaCliente(c) {
+  const n = cotizaciones.filter(x => x.contactoId === c.id).length;
+  return `<div class="hist-item" style="cursor:default;">
+    <div class="hist-avatar cliente" aria-hidden="true">${c.nombre ? escapar(iniciales(c.nombre)) : `<i class="ti ti-user"></i>`}</div>
+    <div class="hist-main">
+      <div class="hist-name">${escapar(c.nombre || "Sin nombre")}</div>
+      <div class="hist-sub">${escapar([formatoCedula(c.cedula), formatoTelefono(c.telefono), c.correo].filter(Boolean).join(" · "))}</div>
+      <div class="hist-sub">${n} cotizaci${n === 1 ? "ón" : "ones"}${c.correo ? "" : ` · <span style="color:var(--err);">sin correo</span>`}</div>
+    </div>
+    <div class="hist-meta">
+      <button class="btn btn-primary btn-accion-lista" data-cotizar-cliente="${escapar(c.id)}"><i class="ti ti-file-plus"></i> Cotizar</button>
+    </div>
+  </div>`;
+}
+
+function renderClientes() {
+  const lista = filtrarClientes($("clientes-buscar").value);
   $("clientes-lista").innerHTML = lista.length
-    ? lista.map(c => {
-        const n = cotizaciones.filter(x => x.contactoId === c.id).length;
-        return `<div class="hist-item" style="cursor:default;">
-          <div class="hist-main">
-            <div class="hist-name">${escapar(c.nombre || "Sin nombre")}</div>
-            <div class="hist-sub">${escapar([c.cedula, formatoTelefono(c.telefono), c.correo].filter(Boolean).join(" · "))}</div>
-            <div class="hist-sub">${n} cotizaci${n === 1 ? "ón" : "ones"}</div>
-          </div>
-          <div class="hist-meta">
-            <button class="btn btn-primary" style="padding:8px 14px;font-size:.78rem;" data-cotizar-cliente="${escapar(c.id)}"><i class="ti ti-file-plus"></i> Cotizar</button>
-          </div>
-        </div>`;
-      }).join("")
+    ? lista.map(filaCliente).join("")
     : vacio(clientes.length ? "Ningún cliente coincide con la búsqueda." : "Aún no hay clientes. Crea el primero con «Nuevo cliente».", "ti-users");
+}
+
+/* Selector de cliente dentro de "Nueva cotización" (los 6 más recientes o los que coinciden) */
+function renderSelectorCliente() {
+  const texto = $("nueva-buscar-cliente").value;
+  const lista = texto.trim() ? filtrarClientes(texto) : [...clientes].sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
+  $("nueva-clientes-lista").innerHTML = lista.length
+    ? lista.slice(0, 6).map(filaCliente).join("") + (lista.length > 6 ? `<div class="hist-sub" style="text-align:center;margin-top:8px;">Y ${lista.length - 6} más: escribe para buscar.</div>` : "")
+    : vacio(clientes.length ? "Ningún cliente coincide. Puedes registrarlo con «Nuevo cliente»." : "Aún no tienes clientes. Registra el primero con «Nuevo cliente».", "ti-users");
 }
 
 function abrirNuevoCliente() {
   $("form-cliente").reset();
   marcarErrores($("form-cliente"));
   limpiarAlerta($("alert-cliente"));
+  const conJCE = !!catalogos?.jceDisponible;
+  $("btn-consultar-cedula").style.display = conJCE ? "" : "none";
+  bloquearNombre(conJCE);
+  pista("");
   $("modal-cliente").classList.add("active");
   $("nc-cedula").focus();
+}
+
+/* ─── Consulta de cédula (JCE) ───
+   Con la JCE activa, el nombre no se escribe: lo llena la consulta, para
+   que en Zoho quede siempre el nombre oficial (el servidor lo vuelve a
+   verificar al guardar). Única excepción: letras que la JCE devolvió
+   ilegibles ("MU?OZ"), que se pueden corregir. */
+function bloquearNombre(bloquear) {
+  const input = $("nc-nombre");
+  input.readOnly = bloquear;
+  input.value = "";
+  input.placeholder = bloquear ? "Se completa al consultar la cédula" : "";
+}
+
+function pista(texto, tipo = "") {
+  const el = $("nc-cedula-hint");
+  el.textContent = texto;
+  el.className = `field-hint ${tipo}`;
+}
+
+async function consultarCedula() {
+  const cedula = $("nc-cedula").value.replace(/\D/g, "");
+  marcarErrores($("form-cliente"));
+  if (cedula.length !== 11) {
+    marcarErrores($("form-cliente"), { cedula: "La cédula debe tener 11 dígitos." });
+    return;
+  }
+  const btn = $("btn-consultar-cedula");
+  btn.disabled = true;
+  btn.innerHTML = `<i class="ti ti-loader-2 spin"></i> Buscando...`;
+  pista("");
+  try {
+    const r = await api("/clientes/consultar-cedula", { metodo: "POST", body: { cedula } });
+    if (!r.disponible) { bloquearNombre(false); return; }
+    $("nc-nombre").value = r.nombre;
+    if (r.letrasPerdidas) {
+      $("nc-nombre").readOnly = false;
+      $("nc-nombre").focus();
+      pista(`La JCE devolvió letras ilegibles (normalmente la Ñ). Corrige solo los "?" del nombre.`, "warn");
+    } else {
+      pista(`Encontrado en la JCE ✓`, "ok");
+      $("nc-telefono").focus();
+    }
+  } catch (e) {
+    bloquearNombre(true);
+    marcarErrores($("form-cliente"), { cedula: e.message });
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<i class="ti ti-id-badge-2"></i> Consultar JCE`;
+  }
 }
 
 function cerrarNuevoCliente() {
@@ -297,6 +808,10 @@ async function guardarNuevoCliente(ev) {
   const form = $("form-cliente");
   const btn = $("btn-guardar-cliente");
   marcarErrores(form);
+  if (catalogos?.jceDisponible && !$("nc-nombre").value.trim()) {
+    marcarErrores(form, { cedula: "Toca «Consultar JCE» para buscar el nombre del cliente." });
+    return;
+  }
   btn.disabled = true;
   alerta($("alert-cliente"), "Guardando cliente...", "info");
   try {
@@ -342,7 +857,9 @@ function actualizarVistaNueva() {
   $("form-cotizacion").style.display = hay ? "block" : "none";
   if (hay) {
     $("cliente-sel-nombre").textContent = clienteActual.nombre;
-    $("cliente-sel-cedula").textContent = clienteActual.cedula || "—";
+    $("cliente-sel-cedula").textContent = formatoCedula(clienteActual.cedula) || "—";
+  } else {
+    renderSelectorCliente();
   }
 }
 
@@ -512,10 +1029,22 @@ function mostrarCotizacionGuardada(r) {
             r.beneficios.map(b => `<div class="prima-line"><span>${escapar(b.nombre)}</span><span>+ ${formatoRD(b.monto)}</span></div>`).join("")}
       </div>
     </div>
-    ${r.requiereInspeccion ? `<p class="card-subtitle" style="margin-top:14px;"><i class="ti ti-camera"></i> Este seguro requiere inspección del vehículo antes de emitir.</p>` : ""}
+    <div class="siguiente-paso">
+      <i class="ti ti-${esFull ? "send" : "file-certificate"}"></i>
+      <div>
+        <strong>Siguiente paso</strong>
+        <span>${esFull
+          ? "Envíala a cotizar: VRA consulta a las aseguradoras y, cuando esté en «Cotizado», procedes a emitir."
+          : r.requiereInspeccion
+            ? "Proceder a emitir: sube las 14 fotos de inspección del vehículo y los documentos del cliente."
+            : "Proceder a emitir: sube la matrícula, la licencia y la cédula del cliente."}</span>
+      </div>
+    </div>
     <div class="form-actions" style="margin-top:16px;">
-      <button class="btn btn-secondary" data-ir="historial"><i class="ti ti-list-details"></i> Ver cotizaciones</button>
-      <button class="btn btn-primary" id="btn-otra-cotizacion"><i class="ti ti-plus"></i> Otra cotización para este cliente</button>
+      <button class="btn btn-secondary" id="btn-otra-cotizacion"><i class="ti ti-plus"></i> Otra cotización</button>
+      ${esFull
+        ? `<button class="btn btn-primary" data-enviar-a-cotizar="${escapar(r.id)}"><i class="ti ti-send"></i> Enviar a cotizar</button>`
+        : `<button class="btn btn-primary" data-emitir="${escapar(r.id)}"><i class="ti ti-file-certificate"></i> Proceder a emitir</button>`}
     </div>`;
   $("btn-otra-cotizacion").addEventListener("click", () => { limpiarFormulario(); actualizarVistaNueva(); });
   card.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -581,23 +1110,106 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("dropdown-menu").classList.remove("show");
     const ir = ev.target.closest("[data-ir]");
     if (ir) { ev.preventDefault(); switchView(ir.dataset.ir); return; }
+    const irEstado = ev.target.closest("[data-ir-estado]");
+    if (irEstado) {
+      $("hist-buscar").value = "";
+      const atajos = { "por-emitir": FILTRO_POR_EMITIR, "pago-pendiente": FILTRO_PAGO_PENDIENTE, "pagadas": FILTRO_PAGADAS };
+      renderHistorial(atajos[irEstado.dataset.irEstado] || irEstado.dataset.irEstado);
+      switchView("historial");
+      return;
+    }
     const cotizar = ev.target.closest("[data-cotizar-cliente]");
     if (cotizar) { cotizarParaCliente(cotizar.dataset.cotizarCliente); return; }
     const enviar = ev.target.closest("[data-enviar-a-cotizar]");
-    if (enviar) enviarACotizar(enviar.dataset.enviarACotizar);
+    if (enviar) { enviarACotizar(enviar.dataset.enviarACotizar); return; }
+    const emitirBtn = ev.target.closest("[data-emitir]");
+    if (emitirBtn) { limpiarAlerta($("alert-historial")); abrirEmitir(emitirBtn.dataset.emitir); return; }
+    const link = ev.target.closest("[data-link-generar], [data-link-copiar], [data-link-verificar]");
+    if (link) {
+      const { linkGenerar, linkCopiar, linkVerificar } = link.dataset;
+      if (linkGenerar) generarLinkPago(linkGenerar);
+      else if (linkCopiar) copiarLinkPago(linkCopiar);
+      else verificarPago(linkVerificar);
+    }
   });
 
+  // Proceder a emitir
+  $("form-emitir").addEventListener("submit", enviarEmitir);
+  $("btn-cerrar-emitir").addEventListener("click", cerrarEmitir);
+  $("btn-cancelar-emitir").addEventListener("click", cerrarEmitir);
+  $("em-photo-grid").addEventListener("click", ev => {
+    const quitar = ev.target.closest("[data-quitar-foto]");
+    if (quitar) {
+      const key = quitar.dataset.quitarFoto;
+      URL.revokeObjectURL(emitir.fotos[key].url);
+      delete emitir.fotos[key];
+      renderFotosEmitir();
+      return;
+    }
+    const tile = ev.target.closest("[data-foto]");
+    if (!tile) return;
+    emitir.fotoKey = tile.dataset.foto;
+    $("em-input-foto").value = "";
+    $("em-input-foto").click();
+  });
+  $("em-photo-grid").addEventListener("keydown", ev => {
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.dataset.foto) { ev.preventDefault(); ev.target.click(); }
+  });
+  $("em-input-foto").addEventListener("change", ev => elegirFoto(ev.target.files[0]));
+  $("em-doc-zone").addEventListener("click", ev => { if (ev.target.id !== "em-input-docs") $("em-input-docs").click(); });
+  $("em-doc-zone").addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); $("em-input-docs").click(); } });
+  $("em-input-docs").addEventListener("change", async ev => {
+    await agregarDocumentos([...ev.target.files]);
+    $("em-doc-zone").style.borderColor = "";
+    ev.target.value = "";
+  });
+  $("em-docs-lista").addEventListener("click", ev => {
+    const quitar = ev.target.closest("[data-quitar-doc]");
+    if (!quitar) return;
+    const i = emitir.docs.findIndex(d => d.id === quitar.dataset.quitarDoc);
+    if (emitir.docs[i]?.url) URL.revokeObjectURL(emitir.docs[i].url);
+    emitir.docs.splice(i, 1);
+    renderDocsEmitir();
+  });
+  $("em-monto").addEventListener("blur", ev => {
+    const n = numeroDesdeTexto(ev.target.value);
+    ev.target.value = n == null ? "" : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  });
+  $("form-emitir").addEventListener("input", ev => ev.target.closest(".field")?.classList.remove("invalid"));
+  $("form-emitir").addEventListener("change", ev => ev.target.closest(".field")?.classList.remove("invalid"));
+
   // Historial y clientes
-  $("hist-buscar").addEventListener("input", renderHistorial);
-  $("hist-estado").addEventListener("change", renderHistorial);
+  $("hist-buscar").addEventListener("input", () => renderHistorial());
+  $("hist-estado").addEventListener("change", () => renderHistorial());
+
+  // Revisión automática de pagos: al volver a la pestaña y cada 2 minutos
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") revisarPagos(); });
+  setInterval(revisarPagos, 2 * 60 * 1000);
   $("clientes-buscar").addEventListener("input", renderClientes);
 
   // Nuevo cliente
   $("btn-nuevo-cliente").addEventListener("click", abrirNuevoCliente);
+  $("btn-nuevo-cliente-2").addEventListener("click", abrirNuevoCliente);
+  $("nueva-buscar-cliente").addEventListener("input", renderSelectorCliente);
+  $("btn-cambiar-cliente").addEventListener("click", () => {
+    clienteActual = null;
+    $("nueva-buscar-cliente").value = "";
+    limpiarFormulario();
+    actualizarVistaNueva();
+    $("nueva-buscar-cliente").focus();
+  });
   $("btn-cerrar-cliente").addEventListener("click", cerrarNuevoCliente);
   $("modal-cliente").addEventListener("click", ev => { if (ev.target.id === "modal-cliente") cerrarNuevoCliente(); });
   $("form-cliente").addEventListener("submit", guardarNuevoCliente);
-  $("nc-cedula").addEventListener("input", ev => { ev.target.value = formatoCedula(ev.target.value); });
+  $("nc-cedula").addEventListener("input", ev => {
+    ev.target.value = formatoCedula(ev.target.value);
+    // Cambió la cédula: el nombre consultado ya no vale
+    if (catalogos?.jceDisponible && $("nc-nombre").value) { bloquearNombre(true); pista(""); }
+  });
+  $("nc-cedula").addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && catalogos?.jceDisponible) { ev.preventDefault(); consultarCedula(); }
+  });
+  $("btn-consultar-cedula").addEventListener("click", consultarCedula);
   $("nc-telefono").addEventListener("input", ev => { ev.target.value = formatoTelefono(ev.target.value); });
 
   // Cotizador

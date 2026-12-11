@@ -34,7 +34,12 @@ Navegador ──HTTPS──► Nginx (EC2) ──► Node/Express :3000 ──�
 | GET | `/api/cotizaciones/:id` | Una (solo si es suya) |
 | POST | `/api/cotizaciones` | Crea una cotización (ver abajo) |
 | POST | `/api/cotizaciones/:id/enviar-a-cotizar` | Full: pasa de *Guardada* a *En proceso de cotización* |
+| POST | `/api/cotizaciones/:id/proceder-a-emitir` | Fotos + documentos (multipart) → *En revisión* (ver abajo) |
+| POST | `/api/cotizaciones/:id/link-pago` | Crea el link de pago (o devuelve el que ya tiene) |
+| POST | `/api/cotizaciones/:id/link-pago/verificar` | Pregunta a la API de cobros si se pagó y guarda la respuesta |
+| POST | `/api/cotizaciones/pagos/revisar` | Revisa todos los links pendientes del distribuidor; devuelve los que cambiaron |
 | GET | `/api/clientes` | Clientes del distribuidor |
+| POST | `/api/clientes/consultar-cedula` | Nombre oficial de la cédula en la JCE (30 consultas / 15 min por distribuidor) |
 | POST | `/api/clientes` | Crea un cliente; si la cédula ya existe responde 409 |
 | GET | `/api/salud` | Para monitoreo |
 
@@ -51,13 +56,54 @@ Al guardar, el **servidor recalcula la prima** e ignora cualquier monto que mand
 
 Un distribuidor solo puede ver y cotizar a sus propios clientes. Si intenta registrar una cédula que pertenece a otro vendedor, se rechaza sin mostrar los datos de ese cliente.
 
+## Consulta de cédula (JCE)
+
+- Con `DGII_API_KEY` en el `.env`, al crear un cliente el nombre se llena con "Consultar JCE" y no se puede escribir a mano.
+- Al guardar, el **servidor vuelve a consultar** la cédula y guarda el nombre oficial, aunque el navegador mande otro.
+- Si la JCE devuelve letras ilegibles (`MU?OZ`), se permite corregir **solo** esas letras.
+- La API key nunca llega al navegador. Sin la key, el nombre se escribe a mano (útil en local).
+
+## Proceder a emitir
+
+| Seguro | Desde el estado | Qué pide |
+|---|---|---|
+| Ley | Guardada | Documentos del cliente |
+| Ley + Extensión | Guardada | 14 fotos de inspección + documentos |
+| Full | Cotizado | Aseguradora, monto cotizado, 14 fotos + documentos |
+| Cualquiera | Declinada | Lo mismo, para reintentar |
+
+- El cliente debe tener correo.
+- Las fotos se reducen en el navegador a 1600 px (JPEG) antes de subirse.
+- El servidor revisa el **contenido** de cada archivo (JPG, PNG, WEBP o PDF, máx. 10 MB), no solo la extensión.
+- Sube primero **todos** los archivos a Zoho. Solo si todos suben, pasa la cotización a *En revisión*. Si alguno falla, el estado no cambia y se avisa cuál.
+- Fotos 1–10 van a `Imagenes_de_inspecci_n` y 11–14 a `Imagenes_de_inspecci_n_2`; los documentos a `Documentos`.
+- En Full también guarda `Aseguradora`, `Prima` (el monto cotizado) y `registrado = false`, para que el workflow de Deluge actualice el CRM.
+
+## Link de pago
+
+Usa la API de cobros de VRA (`COBROS_API_URL`). La llave (`COBROS_API_KEY`) vive solo en el `.env` del servidor.
+
+- **Cuándo:** Ley y Ley + Extensión en *En revisión* (después de "Proceder a emitir"); Full en *Cotizado* o *En revisión*. Siempre con `Prima` > 0.
+- **Qué envía:** `POST` con `concepto` ("Pago de … - cotización COT-…"), `monto` (la `Prima` de Zoho, nunca la del navegador), `itbis` (`COBROS_ITBIS_PORCENTAJE`, 0 por defecto), `cliente_nombre` y `referencia` (el número de cotización).
+- **Qué guarda en Zoho:**
+  - `Link_de_pago`: el link.
+  - `Respuesta_link_de_pago` (texto multilínea, **hay que crearlo**): JSON con el id del link, estado, `pagado`, la respuesta completa de la API al crearlo y la de la última verificación.
+  - `enlace_de_pago = true` 40 s después, igual que el widget: dispara el workflow que le envía el correo al cliente.
+- **Consultar el pago:** `GET {COBROS_API_URL}/{id}`. El estado se clasifica en:
+  - **pagado** ("Pago procesado"): `pagado/paid: true`, una fecha de pago o un estado como "pagado", "paid", "completado" o "aprobado". Una vez pagado, nunca vuelve atrás.
+  - **vencido** / **anulado**: el estado dice vencido/expirado o anulado/cancelado. Se puede generar un link nuevo (el anterior queda guardado en `linkAnterior`).
+  - **pendiente**: todo lo demás.
+- **Revisión automática:** el portal llama a `POST /api/cotizaciones/pagos/revisar` al abrir, al volver a la pestaña y cada 2 minutos. El servidor consulta solo los links **pendientes** de ese distribuidor (cada uno como mucho cada 90 s, máximo 30 por vuelta, de 3 en 3) y solo escribe en Zoho si el estado cambió. Cuando un cliente paga, el distribuidor ve un aviso y la cotización pasa a "Pago procesado".
+- En el inicio aparecen dos accesos: "pendientes de pago" y "con pago procesado", que abren la lista ya filtrada.
+- Un link activo por cotización: si ya tiene uno pendiente o pagado, devuelve el mismo.
+
 ## Correr en local
 
 1. Copia `.env.example` a `.env` y completa los datos.
 2. Credenciales de Zoho (una sola vez):
    - https://api-console.zoho.com → **Add Client → Self Client**.
    - Pon `ZOHO_CLIENT_ID` y `ZOHO_CLIENT_SECRET` en `.env`.
-   - En **Generate Code** usa los scopes `ZohoCreator.report.READ,ZohoCreator.report.UPDATE,ZohoCreator.form.CREATE`.
+   - En **Generate Code** usa los scopes `ZohoCreator.report.READ,ZohoCreator.report.UPDATE,ZohoCreator.report.CREATE,ZohoCreator.form.CREATE` (`report.CREATE` es para subir fotos y documentos).
    - `npm run zoho:token -- <codigo>` y copia el `ZOHO_REFRESH_TOKEN` que imprime.
    - `ZOHO_OWNER` es el dueño que sale en la URL `creator.zoho.com/<owner>/vra-suite`.
 3. `npm install`
@@ -131,6 +177,7 @@ Logs: `pm2 logs portal-distribuidores`
 - Para más adelante: mover esos secretos a **AWS SSM Parameter Store**.
 - Los valores que escribe el usuario se escapan antes de armar el `criteria` de Zoho.
 - El login tiene un límite de 10 intentos cada 15 minutos por IP.
+- La API key de la JCE (`DGII_API_KEY`) vive solo en el `.env`.
 
 ## Fases
 
@@ -141,10 +188,12 @@ Logs: `pm2 logs portal-distribuidores`
   - Guardado en Zoho con la prima recalculada en el servidor.
   - Historial con filtros y "Enviar a cotizar" para Full.
 - [ ] **3. Emisión:**
-  - Consulta de cédula en la JCE.
-  - "Proceder a emitir" con fotos de inspección y documentos.
+  - [x] Consulta de cédula en la JCE.
+  - [x] "Proceder a emitir" con fotos de inspección y documentos.
+  - Revisión automática de fotos con IA (marca de fecha, vehículo visible, daños), desde el servidor.
+  - Descargar la cotización Full y los documentos de emisión que sube VRA.
   - PDF de la cotización y marbete.
-  - Link de pago con Azul (integrar `azul-api` como módulo).
+  - [x] Link de pago con la API de cobros de VRA, y verificación del pago.
 - [ ] **4. Producción:** despliegue en EC2 con dominio y HTTPS.
 - [ ] **5. Extras:** panel admin, sub-vendedores por distribuidor y comisiones.
 
