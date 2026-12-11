@@ -84,4 +84,10 @@ const config = {
   },
 };
 
+// En producción no se arranca con la clave de ejemplo ni con una clave corta:
+// con ella cualquiera podría fabricar una sesión válida.
+if (config.produccion && (config.sessionSecret === "cambia-esto" || config.sessionSecret.length < 32)) {
+  throw new Error("SESSION_SECRET es la de ejemplo o es muy corta. Genera una con: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\"");
+}
+
 module.exports = config;

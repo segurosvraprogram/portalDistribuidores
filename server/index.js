@@ -92,7 +92,9 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(config.port, () => {
+// En producción solo escucha en la propia máquina: el público entra por Nginx
+// (80/443), nunca directo al puerto 3000.
+app.listen(config.port, config.produccion ? "127.0.0.1" : undefined, () => {
   console.log(`Portal Distribuidores en http://localhost:${config.port}`);
   if (!zoho.zohoConfigurado()) console.warn("⚠ Faltan credenciales de Zoho en .env — la API responderá 503.");
 });

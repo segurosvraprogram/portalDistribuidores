@@ -149,27 +149,114 @@ Opcional: en **Settings › Environments › produccion** puedes agregar *Requir
 
 ## Primera instalación en AWS EC2
 
-1. **Crear la instancia:** Ubuntu 24.04, `t3.small`, con una IP elástica asignada.
-2. **Security group:**
-   - 80 y 443 abiertos a todo el mundo.
-   - 22 para SSH (ver la nota de abajo).
-   - El puerto 3000 cerrado.
-3. **DNS:** registro A de `distribuidores.<dominio>` apuntando a la IP elástica.
-4. **Deploy key (repo privado):** en la EC2 genera una llave con `ssh-keygen -t ed25519 -N ""`. Agrega la pública en GitHub › repo › Settings › Deploy keys, solo lectura.
-5. **Instalar:**
-   - Corre `bash setup-ec2.sh distribuidores.<dominio> git@github.com:<org>/portal-distribuidores.git`.
-   - La primera vez se detiene para que crees `/opt/portal-distribuidores/.env`. Créalo y córrelo otra vez.
-6. **HTTPS:** `sudo certbot --nginx -d distribuidores.<dominio>` (se renueva solo).
-7. **Secrets de GitHub Actions:** en el repo › Settings › Secrets › Actions, crea:
-   - `EC2_HOST`: la IP elástica o el dominio.
-   - `EC2_USER`: `ubuntu`.
-   - `EC2_SSH_KEY`: la llave privada con la que entras a la EC2.
+Se hace **una sola vez**. Después, cada merge a `main` se despliega solo.
 
-**Nota sobre el puerto 22:** los servidores de GitHub Actions no tienen IP fija, así que el despliegue automático necesita el 22 abierto. Úsalo solo con llave SSH, nunca con contraseña. Si prefieres mantener el 22 cerrado, hay dos alternativas:
+### 1. Crear la instancia (consola de AWS › EC2 › Launch instance)
+
+- **Nombre:** `portal-distribuidores`.
+- **Imagen:** Ubuntu Server 24.04 LTS.
+- **Tipo:** `t3.small` (2 GB de RAM). `t3.micro` también funciona para empezar; el script crea memoria de intercambio.
+- **Key pair:** crea uno nuevo (`portal-distribuidores`, tipo ED25519, formato `.pem`) y guarda el archivo en un lugar seguro. Es tu llave para entrar al servidor; no se sube a ningún lado.
+- **Security group** (reglas de entrada):
+
+| Puerto | Origen | Para qué |
+|---|---|---|
+| 22 (SSH) | `0.0.0.0/0` | Tu acceso y el despliegue automático (solo con llave, ver nota abajo) |
+| 80 (HTTP) | `0.0.0.0/0` | Certificado HTTPS y redirección |
+| 443 (HTTPS) | `0.0.0.0/0` | El portal |
+
+  El 3000 **no** se abre: en producción el portal solo escucha dentro del servidor y el público entra por Nginx.
+- **Disco:** 20 GB gp3.
+
+### 2. IP fija y dominio
+
+1. EC2 › **Elastic IPs** › *Allocate* › *Associate* con la instancia. Esa IP ya no cambia aunque reinicies.
+2. En el DNS de tu dominio crea un registro **A**: `distribuidores` → la IP elástica (queda `distribuidores.segurosvra.do`, o el nombre que elijas).
+
+### 3. Entrar al servidor
+
+Desde PowerShell, en la carpeta donde guardaste la llave:
+
+```powershell
+ssh -i .\portal-distribuidores.pem ubuntu@IP_ELASTICA
+```
+
+### 4. Instalar
+
+En la EC2:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/segurosvraprogram/portalDistribuidores/main/deploy/setup-ec2.sh
+bash setup-ec2.sh distribuidores.segurosvra.do https://github.com/segurosvraprogram/portalDistribuidores.git
+```
+
+La primera vez se detiene porque falta el `.env`. Créalo:
+
+```bash
+cd /opt/portal-distribuidores
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # copia el resultado
+nano .env
+```
+
+En el `.env` pon como mínimo:
+- `NODE_ENV=production`
+- `SESSION_SECRET=` el valor que generaste (el portal no arranca en producción con la de ejemplo).
+- Las credenciales de Zoho (`ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_OWNER`).
+- `DGII_API_KEY` y `COBROS_API_KEY`.
+- `CARGOS_PERMITIDOS` con el ID del cargo "Distribuidor".
+
+Guarda (Ctrl+O, Enter, Ctrl+X) y corre el script otra vez:
+
+```bash
+bash ~/setup-ec2.sh distribuidores.segurosvra.do https://github.com/segurosvraprogram/portalDistribuidores.git
+```
+
+Termina con `{"ok":true,"zohoConfigurado":true} ← el portal responde`. Si dice `"zohoConfigurado":false`, revisa las credenciales de Zoho en el `.env`.
+
+### 5. HTTPS
+
+Cuando el dominio ya apunte a la IP (compruébalo con `ping distribuidores.segurosvra.do`):
+
+```bash
+sudo certbot --nginx -d distribuidores.segurosvra.do --redirect
+```
+
+El certificado se renueva solo. Abre `https://distribuidores.segurosvra.do` y entra con un distribuidor de prueba.
+
+### 6. Despliegue automático desde GitHub
+
+Se usa una llave **solo para GitHub Actions**, distinta de la tuya, para poder revocarla sin perder tu acceso.
+
+En la EC2:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/github_actions -N "" -C "github-actions"
+cat ~/.ssh/github_actions.pub >> ~/.ssh/authorized_keys
+cat ~/.ssh/github_actions      # copia TODO, incluidas las líneas BEGIN y END
+rm ~/.ssh/github_actions       # la privada ya no hace falta en el servidor
+```
+
+En GitHub › repo › **Settings › Secrets and variables › Actions › New repository secret**:
+- `EC2_HOST`: la IP elástica.
+- `EC2_USER`: `ubuntu`.
+- `EC2_SSH_KEY`: la llave privada que copiaste.
+
+Prueba: GitHub › **Actions › Revisar y desplegar › Run workflow** sobre `main`. Debe terminar en verde con "portal OK".
+
+Mientras estos secrets no existan, el despliegue se salta con un aviso en vez de fallar.
+
+### Nota sobre el puerto 22
+
+Los servidores de GitHub Actions no tienen IP fija, así que el despliegue automático necesita el 22 abierto. Es seguro porque Ubuntu en EC2 solo acepta llaves, nunca contraseñas. Si prefieres cerrarlo, hay dos alternativas:
 - Desplegar con **AWS Systems Manager** (SSM `send-command`).
 - Correr a mano en la EC2: `bash /opt/portal-distribuidores/deploy/actualizar.sh`.
 
-Logs: `pm2 logs portal-distribuidores`
+### Día a día en el servidor
+
+- Ver errores: `pm2 logs portal-distribuidores` (se rotan solos, máximo 10 MB × 7).
+- Reiniciar: `pm2 reload portal-distribuidores`.
+- Cambiar una llave: edita `/opt/portal-distribuidores/.env` y luego `pm2 reload portal-distribuidores --update-env`.
 
 ## Seguridad
 
