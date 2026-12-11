@@ -1,18 +1,23 @@
-# En cada push a main: revisa que el código cargue y, si pasa, actualiza la EC2.
+# Flujo de cambios:
+#   dev   → push: solo se REVISA el código (no se despliega nada).
+#   PR dev → main: se revisa antes de poder aprobar el merge.
+#   main  → push (merge del PR): se revisa y se DESPLIEGA a la EC2 de producción.
 #
 # Secrets del repo (GitHub › Settings › Secrets and variables › Actions):
 #   EC2_HOST     IP elástica o dominio de la EC2
 #   EC2_USER     usuario SSH (en Ubuntu: ubuntu)
 #   EC2_SSH_KEY  llave privada SSH con acceso a esa EC2 (contenido completo)
-name: Deploy a EC2
+name: Revisar y desplegar
 
 on:
   push:
+    branches: [main, dev]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: deploy-ec2
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,10 +32,22 @@ jobs:
       - run: npm ci
       - name: Revisar sintaxis
         run: for f in $(git ls-files '*.js'); do node --check "$f"; done
+      - name: El servidor arranca
+        env:
+          SESSION_SECRET: ci
+          PORT: 3000
+        run: |
+          node server/index.js &
+          sleep 3
+          curl -fsS http://127.0.0.1:3000/api/salud
+          curl -fsS http://127.0.0.1:3000/ -o /dev/null
 
   desplegar:
     needs: verificar
+    # Solo main despliega. dev y los PR nunca tocan la EC2.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    environment: produccion
     steps:
       - name: Actualizar EC2
         env:

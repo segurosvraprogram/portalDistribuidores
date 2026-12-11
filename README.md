@@ -63,14 +63,41 @@ Un distribuidor solo puede ver y cotizar a sus propios clientes. Si intenta regi
 3. `npm install`
 4. `npm run dev`, luego abre http://localhost:3000.
 
-## Flujo de trabajo: GitHub → EC2
+## Flujo de cambios: dev → main → EC2
 
 ```
-Tu PC ──git push──► GitHub (main) ──GitHub Actions──► EC2: git pull + npm ci + pm2 reload
+Tu PC ──push──► dev ──Pull Request──► main ──GitHub Actions──► EC2 (producción)
+                 │                     │
+          se revisa solo        se revisa y se despliega
 ```
 
-- Trabajas en local, haces commit y push a `main`.
-- `.github/workflows/deploy.yml` revisa que el código cargue y luego corre `deploy/actualizar.sh` en la EC2 por SSH.
+| Rama | Para qué | ¿Se despliega? |
+|---|---|---|
+| `dev` | Trabajo diario. Todos los commits van aquí. | No, solo se revisa. |
+| `main` | Lo que está en producción. Solo recibe cambios por Pull Request desde `dev`. | Sí, a la EC2. |
+
+### Día a día
+
+1. Trabaja en la rama `dev` (es la que está activa en tu PC).
+2. Haz commit y push a `dev`. GitHub Actions revisa que el código cargue, sin desplegar nada.
+3. Cuando quieras publicar:
+   - Abre un **Pull Request de `dev` a `main`** en GitHub. La plantilla trae una lista de revisión.
+   - Espera a que la revisión salga en verde y haz **Merge**.
+   - Al hacer merge, Actions despliega `main` a la EC2.
+4. Si un cambio urgente se hizo directo en `main` (no debería), tráelo a `dev` con `git switch dev && git merge main`.
+
+### Reglas en GitHub (hazlo una vez)
+
+En el repo › **Settings › Branches › Add branch ruleset** (o *Add rule*), para `main`:
+
+- ✅ **Require a pull request before merging:** nadie puede hacer push directo a `main`.
+- ✅ **Require status checks to pass:** elige el check `verificar`, así no se puede hacer merge si la revisión falla.
+- ✅ **Block force pushes.**
+
+Opcional: en **Settings › Environments › produccion** puedes agregar *Required reviewers*. Así cada despliegue a la EC2 espera la aprobación de alguien.
+
+### Otras notas
+
 - En la EC2 no se edita nada a mano: siempre queda igual a `main`.
 - El `.env` **no** se sube a GitHub. Vive solo en tu PC (local) y en la EC2 (producción).
 
