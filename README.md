@@ -34,7 +34,9 @@ Navegador ──HTTPS──► Nginx (EC2) ──► Node/Express :3000 ──�
 | GET | `/api/cotizaciones/:id` | Una (solo si es suya) |
 | POST | `/api/cotizaciones` | Crea una cotización (ver abajo) |
 | POST | `/api/cotizaciones/:id/enviar-a-cotizar` | Full: pasa de *Guardada* a *En proceso de cotización* |
+| POST | `/api/cotizaciones/:id/proceder-a-emitir` | Fotos + documentos (multipart) → *En revisión* (ver abajo) |
 | GET | `/api/clientes` | Clientes del distribuidor |
+| POST | `/api/clientes/consultar-cedula` | Nombre oficial de la cédula en la JCE (30 consultas / 15 min por distribuidor) |
 | POST | `/api/clientes` | Crea un cliente; si la cédula ya existe responde 409 |
 | GET | `/api/salud` | Para monitoreo |
 
@@ -51,13 +53,36 @@ Al guardar, el **servidor recalcula la prima** e ignora cualquier monto que mand
 
 Un distribuidor solo puede ver y cotizar a sus propios clientes. Si intenta registrar una cédula que pertenece a otro vendedor, se rechaza sin mostrar los datos de ese cliente.
 
+## Consulta de cédula (JCE)
+
+- Con `DGII_API_KEY` en el `.env`, al crear un cliente el nombre se llena con "Consultar JCE" y no se puede escribir a mano.
+- Al guardar, el **servidor vuelve a consultar** la cédula y guarda el nombre oficial, aunque el navegador mande otro.
+- Si la JCE devuelve letras ilegibles (`MU?OZ`), se permite corregir **solo** esas letras.
+- La API key nunca llega al navegador. Sin la key, el nombre se escribe a mano (útil en local).
+
+## Proceder a emitir
+
+| Seguro | Desde el estado | Qué pide |
+|---|---|---|
+| Ley | Guardada | Documentos del cliente |
+| Ley + Extensión | Guardada | 14 fotos de inspección + documentos |
+| Full | Cotizado | Aseguradora, monto cotizado, 14 fotos + documentos |
+| Cualquiera | Declinada | Lo mismo, para reintentar |
+
+- El cliente debe tener correo.
+- Las fotos se reducen en el navegador a 1600 px (JPEG) antes de subirse.
+- El servidor revisa el **contenido** de cada archivo (JPG, PNG, WEBP o PDF, máx. 10 MB), no solo la extensión.
+- Sube primero **todos** los archivos a Zoho. Solo si todos suben, pasa la cotización a *En revisión*. Si alguno falla, el estado no cambia y se avisa cuál.
+- Fotos 1–10 van a `Imagenes_de_inspecci_n` y 11–14 a `Imagenes_de_inspecci_n_2`; los documentos a `Documentos`.
+- En Full también guarda `Aseguradora`, `Prima` (el monto cotizado) y `registrado = false`, para que el workflow de Deluge actualice el CRM.
+
 ## Correr en local
 
 1. Copia `.env.example` a `.env` y completa los datos.
 2. Credenciales de Zoho (una sola vez):
    - https://api-console.zoho.com → **Add Client → Self Client**.
    - Pon `ZOHO_CLIENT_ID` y `ZOHO_CLIENT_SECRET` en `.env`.
-   - En **Generate Code** usa los scopes `ZohoCreator.report.READ,ZohoCreator.report.UPDATE,ZohoCreator.form.CREATE`.
+   - En **Generate Code** usa los scopes `ZohoCreator.report.READ,ZohoCreator.report.UPDATE,ZohoCreator.report.CREATE,ZohoCreator.form.CREATE` (`report.CREATE` es para subir fotos y documentos).
    - `npm run zoho:token -- <codigo>` y copia el `ZOHO_REFRESH_TOKEN` que imprime.
    - `ZOHO_OWNER` es el dueño que sale en la URL `creator.zoho.com/<owner>/vra-suite`.
 3. `npm install`
@@ -131,6 +156,7 @@ Logs: `pm2 logs portal-distribuidores`
 - Para más adelante: mover esos secretos a **AWS SSM Parameter Store**.
 - Los valores que escribe el usuario se escapan antes de armar el `criteria` de Zoho.
 - El login tiene un límite de 10 intentos cada 15 minutos por IP.
+- La API key de la JCE (`DGII_API_KEY`) vive solo en el `.env`.
 
 ## Fases
 
@@ -141,8 +167,10 @@ Logs: `pm2 logs portal-distribuidores`
   - Guardado en Zoho con la prima recalculada en el servidor.
   - Historial con filtros y "Enviar a cotizar" para Full.
 - [ ] **3. Emisión:**
-  - Consulta de cédula en la JCE.
-  - "Proceder a emitir" con fotos de inspección y documentos.
+  - [x] Consulta de cédula en la JCE.
+  - [x] "Proceder a emitir" con fotos de inspección y documentos.
+  - Revisión automática de fotos con IA (marca de fecha, vehículo visible, daños), desde el servidor.
+  - Descargar la cotización Full y los documentos de emisión que sube VRA.
   - PDF de la cotización y marbete.
   - Link de pago con Azul (integrar `azul-api` como módulo).
 - [ ] **4. Producción:** despliegue en EC2 con dominio y HTTPS.

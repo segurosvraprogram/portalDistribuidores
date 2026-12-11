@@ -5,11 +5,13 @@ const express = require("express");
 const zoho = require("../zoho");
 const { obtenerCatalogos } = require("../catalogos");
 const { requiereAdmin } = require("../auth");
+const { jceConfigurado } = require("../jce");
 
 const router = express.Router();
 
 router.get("/", async (req, res) => {
-  res.json(await obtenerCatalogos());
+  // jceDisponible: si el nombre del cliente se busca en la JCE o se escribe a mano
+  res.json({ ...await obtenerCatalogos(), jceDisponible: jceConfigurado() });
 });
 
 router.post("/refrescar", requiereAdmin, (req, res) => {

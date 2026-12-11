@@ -27,6 +27,34 @@
     EMITIDO: "Emitido",
   };
 
+  /* ─── Fotos de inspección (Ley + Extensión y Full), en el mismo orden
+     que el widget: las 10 primeras van al campo Imagenes_de_inspecci_n
+     y el resto a Imagenes_de_inspecci_n_2 (Zoho acepta 10 por campo). ─── */
+  const FOTOS_INSPECCION = [
+    { key: "foto_frente",                label: "Frente",                              icon: "ti-car" },
+    { key: "foto_frente_lateral_lh",     label: "Frente / lateral LH",                 icon: "ti-car-suv" },
+    { key: "foto_frente_lateral_rh",     label: "Frente / lateral RH",                 icon: "ti-car-suv" },
+    { key: "foto_trasero_placa",         label: "Trasero / placa",                     icon: "ti-license" },
+    { key: "foto_trasero_lateral_lh",    label: "Trasero / lateral LH",                icon: "ti-car-suv" },
+    { key: "foto_trasero_lateral_rh",    label: "Trasero / lateral RH",                icon: "ti-car-suv" },
+    { key: "foto_trasero_baul_abierto",  label: "Trasero con el baúl abierto",         icon: "ti-briefcase" },
+    { key: "foto_repuesto_accesorios",   label: "Goma de repuesto con sus accesorios", icon: "ti-circle-dot" },
+    { key: "foto_asientos_traseros",     label: "Asientos traseros",                   icon: "ti-armchair" },
+    { key: "foto_asientos_delanteros",   label: "Asientos delanteros",                 icon: "ti-armchair" },
+    { key: "foto_tablero_completo",      label: "Tablero completo",                    icon: "ti-gauge" },
+    { key: "foto_tablero_encendido",     label: "Tablero con el vehículo encendido",   icon: "ti-bolt" },
+    { key: "foto_frente_bonete_abierto", label: "Frente con el bonete abierto",        icon: "ti-engine" },
+    { key: "foto_chasis_cam",            label: "Chasis CAM",                          icon: "ti-barcode" },
+  ];
+
+  /* ¿Desde qué estado se puede "Proceder a emitir"?
+     Ley / Ley + Extensión: Guardada. Full: Cotizado (después de que VRA
+     cotiza con las aseguradoras). En todos: Declinada, para reintentar. */
+  function puedeProcederAEmitir(tipoSeguro, estado) {
+    if (estado === ESTADOS.DECLINADA) return true;
+    return esSeguroFull(tipoSeguro) ? estado === ESTADOS.COTIZADO : estado === ESTADOS.GUARDADA;
+  }
+
   function esActivo(v) {
     return v === true || v === "true" || v === "TRUE" || v === 1;
   }
@@ -134,7 +162,7 @@
   }
 
   return {
-    ESTADOS, esSeguroFull, esLeyExtension, esLeySola, requiereInspeccion, esUsoPrivado, esMoto,
+    ESTADOS, FOTOS_INSPECCION, puedeProcederAEmitir, esSeguroFull, esLeyExtension, esLeySola, requiereInspeccion, esUsoPrivado, esMoto,
     esActivo, idDe, redondear, normalizarCatalogos, calcularPrima, calcularTotal, validarCotizacion,
   };
 });

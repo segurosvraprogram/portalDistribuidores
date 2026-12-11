@@ -33,6 +33,12 @@ const config = {
     dc: process.env.ZOHO_DC || "com",
   },
 
+  // Consulta de cédula (JCE). Sin DGII_API_KEY el nombre se escribe a mano.
+  jce: {
+    apiKey: process.env.DGII_API_KEY || "",
+    url: process.env.DGII_API_URL || "https://api-dgii.dominicantechnology.com/api/v1/private/cedula",
+  },
+
   acceso: {
     cargosPermitidos: new Set(lista(process.env.CARGOS_PERMITIDOS)),
     cargosAdmin: new Set(lista(process.env.CARGOS_ADMIN)),

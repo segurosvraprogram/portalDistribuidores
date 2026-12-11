@@ -307,3 +307,26 @@ a.dropdown-item { text-decoration: none; }
   .dash-hero h2 { font-size: 1.3rem; }
   .stat-grid { grid-template-columns: 1fr; }
 }
+
+/* ══════════ FASE 3: consulta JCE y proceder a emitir ══════════ */
+.input-con-boton { display: flex; gap: 8px; }
+.input-con-boton .input-field { flex: 1; min-width: 0; }
+.input-con-boton .btn { white-space: nowrap; padding: 0 14px; font-size: .78rem; }
+.field small.field-hint { font-size: .72rem; color: var(--txt2); min-height: 0; }
+.field small.field-hint.ok { color: var(--success); font-weight: 600; }
+.field small.field-hint.warn { color: #8a5d10; font-weight: 600; }
+.input-field[readonly] { background: var(--surface2); color: var(--navy); font-weight: 600; cursor: default; }
+
+#modal-emitir .modal { max-height: 92vh; }
+#modal-emitir .doc-upload-zone:focus-visible { outline: 2px solid var(--blue-lt); outline-offset: 2px; }
+.photo-tile .ph-quitar {
+  position: absolute; top: 7px; right: 7px; z-index: 2; width: 24px; height: 24px; border-radius: 50%;
+  border: none; background: rgba(0,0,0,.55); color: #fff; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: .8rem;
+}
+.photo-tile .ph-quitar:hover { background: var(--err); }
+.photo-tile.procesando { opacity: .6; pointer-events: none; }
+.btn-accion-lista { margin-top: 8px; padding: 6px 12px; font-size: .72rem; }
+.barra-subida { height: 6px; border-radius: 6px; background: var(--surface2); overflow: hidden; margin-top: 8px; }
+.barra-subida > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--blue-lt), var(--success)); transition: width .2s; }
+.ti.spin { display: inline-block; animation: spin .8s linear infinite; }
