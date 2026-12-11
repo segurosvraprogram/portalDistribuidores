@@ -49,6 +49,11 @@ class ZohoError extends Error {
   constructor(mensaje, detalle) { super(mensaje); this.detalle = detalle; }
 }
 
+// Error del que hace la petición (dato inválido), no de Zoho → 400
+class DatoInvalido extends Error {
+  constructor(mensaje) { super(mensaje); this.status = 400; }
+}
+
 async function llamar(metodo, ruta, { query, body, headers = {} } = {}, reintento = false) {
   const url = new URL(API_BASE + ruta);
   if (query) Object.entries(query).forEach(([k, v]) => v != null && url.searchParams.set(k, v));
@@ -142,7 +147,7 @@ function textoCriterio(valor) {
 
 function idCriterio(valor) {
   const s = String(valor);
-  if (!/^\d+$/.test(s)) throw new ZohoError("ID inválido");
+  if (!/^\d+$/.test(s)) throw new DatoInvalido("ID inválido.");
   return s;
 }
 
@@ -157,4 +162,5 @@ module.exports = {
   textoCriterio,
   idCriterio,
   ZohoError,
+  DatoInvalido,
 };

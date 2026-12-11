@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css"/>
 <link rel="stylesheet" href="./style.css"/>
+<script src="./reglas.js" defer></script>
 <script src="./app.js" defer></script>
 </head>
 <body>
@@ -84,20 +85,140 @@
         </div>
       </section>
 
+      <!-- ══════════ NUEVA COTIZACIÓN ══════════ -->
       <section class="view-panel" data-view-panel="nueva">
-        <div class="empty-state"><i class="ti ti-tools"></i>El cotizador se migra en la Fase 2.<br/>Los catálogos y tarifas ya se leen desde Zoho: <span id="nueva-resumen-catalogos">…</span></div>
+        <div id="alert-nueva" class="alert"></div>
+
+        <div class="empty-state" id="nueva-sin-cliente">
+          <i class="ti ti-user-plus"></i>
+          Primero selecciona o crea un cliente en la pestaña Clientes.
+          <div style="margin-top:14px;"><button class="btn btn-primary" data-ir="clientes"><i class="ti ti-users"></i> Ir a Clientes</button></div>
+        </div>
+
+        <form id="form-cotizacion" novalidate style="display:none;">
+          <div class="card">
+            <div class="card-title"><i class="ti ti-user"></i> Cliente</div>
+            <div class="hist-item" style="cursor:default;">
+              <div class="hist-main">
+                <div class="hist-name" id="cliente-sel-nombre">—</div>
+                <div class="hist-sub">Cédula: <span id="cliente-sel-cedula">—</span></div>
+              </div>
+              <button type="button" class="btn btn-secondary" data-ir="clientes"><i class="ti ti-switch-horizontal"></i> Cambiar cliente</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><i class="ti ti-car"></i> Datos del vehículo</div>
+            <div class="card-subtitle">Información del vehículo a asegurar.</div>
+            <div class="form-grid">
+              <div class="field" data-field="tipo_vehiculo">
+                <label>Tipo de vehículo <span class="req">*</span></label>
+                <select class="input-field" id="f-tipo-vehiculo"><option value="">Selecciona...</option></select>
+                <small class="err-msg"></small>
+              </div>
+              <div class="field" data-field="uso">
+                <label>Uso del vehículo <span class="req">*</span></label>
+                <select class="input-field" id="f-uso"><option value="">Selecciona...</option></select>
+                <small class="hint">Ley + Extensión solo aplica a uso privado.</small>
+                <small class="err-msg"></small>
+              </div>
+              <div class="field" data-field="marca">
+                <label>Marca <span class="req">*</span></label>
+                <input type="text" class="input-field" id="f-marca" placeholder="Ej: Toyota" maxlength="60"/>
+                <small class="err-msg"></small>
+              </div>
+              <div class="field" data-field="modelo">
+                <label>Modelo <span class="req">*</span></label>
+                <input type="text" class="input-field" id="f-modelo" placeholder="Ej: Corolla" maxlength="60"/>
+                <small class="err-msg"></small>
+              </div>
+              <div class="field" data-field="anio">
+                <label>Año <span class="req">*</span></label>
+                <input type="number" class="input-field" id="f-anio" placeholder="Ej: 2022" min="1980" max="2100"/>
+                <small class="err-msg"></small>
+              </div>
+              <div class="field" data-field="version">
+                <label>Versión</label>
+                <input type="text" class="input-field" id="f-version" placeholder="Ej: LE, Sport, XLE..." maxlength="60"/>
+              </div>
+              <div class="field" data-field="cilindraje">
+                <label>Cilindraje (cc) <span class="req" id="cilindraje-req" style="display:none;">*</span></label>
+                <input type="number" class="input-field" id="f-cilindraje" placeholder="Ej: 1600" min="0"/>
+                <small class="hint" id="cilindraje-hint">Puede afectar la prima según el motor (opcional).</small>
+                <small class="err-msg"></small>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><i class="ti ti-shield-check"></i> Tipo de seguro</div>
+            <div class="card-subtitle">Selecciona la cobertura solicitada por el cliente.</div>
+            <div class="seguro-options" id="seguro-options"></div>
+            <small id="err-tipo-seguro" style="display:none;color:var(--err);font-size:.74rem;font-weight:600;"></small>
+          </div>
+
+          <div id="prima-section">
+            <div class="card">
+              <div class="card-title"><i class="ti ti-calculator"></i> Cálculo de prima</div>
+              <div class="card-subtitle">Prima estimada según las tarifas vigentes en Zoho.</div>
+              <div class="prima-recap" id="prima-recap"></div>
+              <div class="prima-result">
+                <div class="prima-result-label">Prima total estimada</div>
+                <div class="prima-result-amount" id="prima-monto">—</div>
+                <div class="prima-breakdown" id="prima-breakdown"></div>
+              </div>
+              <div class="beneficios-title"><i class="ti ti-square-rounded-plus"></i> Beneficios adicionales</div>
+              <div class="card-subtitle" style="margin-bottom:12px;">Selecciona los beneficios que el cliente desea agregar.</div>
+              <div class="beneficios-list" id="beneficios-list"></div>
+            </div>
+          </div>
+
+          <div id="full-section">
+            <div class="card">
+              <div class="card-title"><i class="ti ti-cash"></i> Valor asegurado</div>
+              <div class="card-subtitle">El seguro Full se cotiza con las aseguradoras: después de guardarla, usa "Enviar a cotizar" en Cotizaciones.</div>
+              <div class="form-grid">
+                <div class="field full" data-field="valor_asegurado">
+                  <label>Valor asegurado del vehículo (RD$) <span class="req">*</span></label>
+                  <input type="text" inputmode="decimal" class="input-field" id="f-valor-asegurado" placeholder="Ej: 850,000.00"/>
+                  <small class="err-msg"></small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" id="btn-limpiar">Limpiar</button>
+            <button type="submit" class="btn btn-primary" id="btn-guardar">Guardar cotización</button>
+          </div>
+        </form>
+
+        <!-- Resultado después de guardar -->
+        <div class="card" id="cotizacion-guardada" style="display:none;"></div>
       </section>
 
+      <!-- ══════════ COTIZACIONES ══════════ -->
       <section class="view-panel" data-view-panel="historial">
         <div class="card">
           <div class="card-title"><i class="ti ti-list-details"></i> Cotizaciones</div>
+          <div class="card-subtitle">Las cotizaciones que registraste.</div>
+          <div class="hist-toolbar">
+            <input type="text" class="input-field" id="hist-buscar" placeholder="Buscar por cliente, número, marca o modelo..."/>
+            <select class="input-field" id="hist-estado"><option value="">Todos los estados</option></select>
+          </div>
           <div id="historial-lista"></div>
         </div>
       </section>
 
+      <!-- ══════════ CLIENTES ══════════ -->
       <section class="view-panel" data-view-panel="clientes">
         <div class="card">
           <div class="card-title"><i class="ti ti-users"></i> Clientes</div>
+          <div class="card-subtitle">Elige un cliente para cotizarle, o registra uno nuevo.</div>
+          <div class="hist-toolbar">
+            <input type="text" class="input-field" id="clientes-buscar" placeholder="Buscar por nombre, cédula o teléfono..."/>
+            <button class="btn btn-primary" id="btn-nuevo-cliente"><i class="ti ti-user-plus"></i> Nuevo cliente</button>
+          </div>
           <div id="clientes-lista"></div>
         </div>
       </section>
@@ -112,6 +233,47 @@
       </section>
     </div>
   </div>
+</div>
+
+<!-- ══════════ MODAL: NUEVO CLIENTE ══════════ -->
+<div class="overlay" id="modal-cliente">
+  <form class="modal" id="form-cliente" novalidate>
+    <div class="modal-header">
+      <div class="card-title" style="margin:0;"><i class="ti ti-user-plus"></i> Nuevo cliente</div>
+      <button type="button" class="modal-close" id="btn-cerrar-cliente" aria-label="Cerrar"><i class="ti ti-x"></i></button>
+    </div>
+    <div class="form-grid">
+      <div class="field" data-field="cedula">
+        <label>Cédula <span class="req">*</span></label>
+        <input type="text" class="input-field" id="nc-cedula" placeholder="000-0000000-0" inputmode="numeric" maxlength="13"/>
+        <small class="err-msg"></small>
+      </div>
+      <div class="field" data-field="telefono">
+        <label>Teléfono <span class="req">*</span></label>
+        <input type="tel" class="input-field" id="nc-telefono" placeholder="809-555-1234" maxlength="12"/>
+        <small class="err-msg"></small>
+      </div>
+      <div class="field full" data-field="nombre">
+        <label>Nombre completo <span class="req">*</span></label>
+        <input type="text" class="input-field" id="nc-nombre" maxlength="120"/>
+        <small class="err-msg"></small>
+      </div>
+      <div class="field full" data-field="correo">
+        <label>Correo electrónico <span class="req">*</span></label>
+        <input type="email" class="input-field" id="nc-correo" maxlength="120"/>
+        <small class="err-msg"></small>
+      </div>
+      <div class="field full" data-field="direccion">
+        <label>Dirección <span class="req">*</span></label>
+        <input type="text" class="input-field" id="nc-direccion" maxlength="200"/>
+        <small class="err-msg"></small>
+      </div>
+    </div>
+    <div id="alert-cliente" class="alert"></div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary" id="btn-guardar-cliente">Guardar y cotizar</button>
+    </div>
+  </form>
 </div>
 
 </body>

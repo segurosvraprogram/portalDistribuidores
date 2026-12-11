@@ -66,6 +66,10 @@ app.use(express.static(path.join(__dirname, "..", "public")));
 
 /* ─── Errores ─── */
 app.use((err, req, res, next) => {
+  // Datos inválidos del usuario (o JSON mal formado): 400 con el mensaje
+  if (err.status === 400 || err.type === "entity.parse.failed") {
+    return res.status(400).json({ error: err instanceof zoho.DatoInvalido ? err.message : "Petición inválida." });
+  }
   console.error(err.message, err.detalle ? JSON.stringify(err.detalle) : "");
   const status = err instanceof zoho.ZohoError ? 502 : 500;
   res.status(status).json({

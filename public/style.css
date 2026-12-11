@@ -226,8 +226,9 @@ select.input-field {
 .seguro-card.disabled { cursor: not-allowed; opacity: .55; background: var(--surface2); }
 .seguro-card.disabled:hover { transform: none; }
 .seguro-card.disabled .seguro-desc { color: var(--err); }
+/* La etiqueta va arriba del nombre (no flotando encima): con 3 tarjetas en fila tapaba el nombre */
 .seguro-card .seguro-tag {
-  position: absolute; top: 12px; right: 12px;
+  display: inline-block; margin-bottom: 6px;
   font-size: .6rem; font-weight: 700; letter-spacing: .05em;
   padding: 3px 8px; border-radius: 20px;
   background: rgba(240,173,78,.18); color: #8a5d10;

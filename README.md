@@ -28,14 +28,28 @@ Navegador ──HTTPS──► Nginx (EC2) ──► Node/Express :3000 ──�
 | POST | `/api/login` | `{correo, codigo}` → crea la sesión |
 | POST | `/api/logout` | Cierra la sesión |
 | GET | `/api/yo` | Usuario de la sesión |
-| GET | `/api/catalogos` | Tipos de vehículo, de seguro, tarifas, aseguradoras, uso y beneficios (con caché) |
+| GET | `/api/catalogos` | Tipos de seguro y vehículo, usos, aseguradoras, beneficios y tarifas, ya normalizados (con caché) |
 | POST | `/api/catalogos/refrescar` | (admin) Vacía la caché tras cambiar tarifas en Zoho |
-| GET/POST | `/api/cotizaciones` | Las del distribuidor (o todas si es admin) / crear |
-| GET/PATCH | `/api/cotizaciones/:id` | Ver / actualizar una (solo si es suya) |
-| GET/POST | `/api/clientes` | Clientes del distribuidor (`?cedula=` para buscar) / crear |
+| GET | `/api/cotizaciones` | Las del distribuidor (o todas si es admin) |
+| GET | `/api/cotizaciones/:id` | Una (solo si es suya) |
+| POST | `/api/cotizaciones` | Crea una cotización (ver abajo) |
+| POST | `/api/cotizaciones/:id/enviar-a-cotizar` | Full: pasa de *Guardada* a *En proceso de cotización* |
+| GET | `/api/clientes` | Clientes del distribuidor |
+| POST | `/api/clientes` | Crea un cliente; si la cédula ya existe responde 409 |
 | GET | `/api/salud` | Para monitoreo |
 
-El campo `Vendedor` de cotizaciones y clientes lo asigna **el servidor** con el usuario de la sesión.
+## Cotizador
+
+Las reglas están en [`public/reglas.js`](public/reglas.js) y las usan el navegador y el servidor:
+
+- **Prima:** sale de la tarifa por tipo de seguro, tipo de vehículo y rango de cilindraje, más los beneficios elegidos.
+- **Ley + Extensión:** solo para uso privado.
+- **Motos:** el cilindraje es obligatorio.
+- **Full:** no lleva prima automática. Se guarda con el valor asegurado y se usa "Enviar a cotizar".
+
+Al guardar, el **servidor recalcula la prima** e ignora cualquier monto que mande el navegador. También pone él mismo el `Vendedor`, el número `COT-AAMMDD-XXXX` y la fecha (hora de RD).
+
+Un distribuidor solo puede ver y cotizar a sus propios clientes. Si intenta registrar una cédula que pertenece a otro vendedor, se rechaza sin mostrar los datos de ese cliente.
 
 ## Correr en local
 
@@ -94,8 +108,16 @@ Logs: `pm2 logs portal-distribuidores`
 ## Fases
 
 - [x] **1. Esqueleto:** servidor, cliente de Zoho, login, sesión, lectura de cotizaciones, clientes y tarifas.
-- [ ] **2. Cotizador:** migrar "Nueva cotización" desde `PanelVendedoresAutorizados/app/panel.js`, cambiando `ZOHO.CREATOR.PUBLISH.*` por `api(...)`.
-- [ ] **3. Archivos y pagos:** fotos de inspección, PDF/DOCX y pagos con Azul (integrar `azul-api` como módulo).
+- [x] **2. Cotizador:**
+  - Clientes: alta y búsqueda.
+  - Nueva cotización con prima en vivo y beneficios.
+  - Guardado en Zoho con la prima recalculada en el servidor.
+  - Historial con filtros y "Enviar a cotizar" para Full.
+- [ ] **3. Emisión:**
+  - Consulta de cédula en la JCE.
+  - "Proceder a emitir" con fotos de inspección y documentos.
+  - PDF de la cotización y marbete.
+  - Link de pago con Azul (integrar `azul-api` como módulo).
 - [ ] **4. Producción:** despliegue en EC2 con dominio y HTTPS.
 - [ ] **5. Extras:** panel admin, sub-vendedores por distribuidor y comisiones.
 
