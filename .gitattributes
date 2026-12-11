@@ -1,0 +1,4 @@
+# Finales de línea LF en el repo: los .sh tienen que correr en la EC2 (Linux)
+* text=auto eol=lf
+*.png binary
+*.jpg binary

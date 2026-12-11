@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Seguros VRA — Portal Distribuidores</title>
+<link rel="icon" href="./vra.png"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css"/>
+<link rel="stylesheet" href="./style.css"/>
+<script src="./app.js" defer></script>
+</head>
+<body>
+
+<div class="loading-overlay" id="loading-overlay">
+  <div class="loading-box">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loading-text">Cargando...</div>
+  </div>
+</div>
+
+<!-- ══════════ LOGIN ══════════ -->
+<div class="login-screen" id="login-screen" style="display:none;">
+  <form class="login-card" id="login-form">
+    <img src="./vra.png" alt="Seguros VRA"/>
+    <h2>Portal Distribuidores</h2>
+    <p>Ingresa tu correo y código de distribuidor.</p>
+    <input type="email" class="input-field" id="login-correo" placeholder="Correo electrónico" autocomplete="username" required/>
+    <input type="password" class="input-field" id="login-codigo" placeholder="Código de distribuidor" autocomplete="current-password" required/>
+    <button type="submit" class="btn btn-primary">Ingresar</button>
+    <div id="login-alert" class="alert"></div>
+    <div class="login-hint">Tu correo y código fueron asignados por Seguros VRA.</div>
+  </form>
+</div>
+
+<div class="app-shell" id="app-shell" style="display:none;">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <img src="./vra.png" alt="Seguros VRA"/>
+      <div>
+        <div class="sidebar-logo-text">SEGUROS VRA</div>
+        <div class="sidebar-logo-sub">Distribuidores</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <button class="nav-item active" data-view="dashboard"><i class="ti ti-home"></i><span>Inicio</span></button>
+      <button class="nav-item" data-view="nueva"><i class="ti ti-file-plus"></i><span>Nueva cotización</span></button>
+      <button class="nav-item" data-view="historial"><i class="ti ti-list-details"></i><span>Cotizaciones</span></button>
+      <button class="nav-item" data-view="clientes"><i class="ti ti-users"></i><span>Clientes</span></button>
+      <button class="nav-item admin-only" data-view="admin" style="display:none;"><i class="ti ti-chart-bar"></i><span>Administración</span></button>
+    </nav>
+    <div class="sidebar-footer">Portal Distribuidores · v0.1</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title" id="topbar-title">Inicio</div>
+      <div class="dropdown" id="profile-dropdown">
+        <button class="profile-btn" id="profile-btn"><div class="avatar">--</div><i class="ti ti-chevron-down"></i></button>
+        <div class="dropdown-menu" id="dropdown-menu">
+          <div class="dropdown-item" id="btn-logout"><i class="ti ti-logout"></i> Cerrar sesión</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="content">
+      <section class="view-panel active" data-view-panel="dashboard">
+        <div class="dash-hero">
+          <div>
+            <h2>Hola, <span id="dash-nombre">distribuidor</span></h2>
+            <p>Gestiona tus cotizaciones y clientes desde aquí.</p>
+          </div>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-num" id="stat-total">0</div><div class="stat-label">Cotizaciones totales</div></div>
+          <div class="stat-card"><div class="stat-num" id="stat-semana">0</div><div class="stat-label">Últimos 7 días</div></div>
+          <div class="stat-card"><div class="stat-num" id="stat-clientes">0</div><div class="stat-label">Clientes</div></div>
+        </div>
+        <div class="card">
+          <div class="card-title"><i class="ti ti-clock"></i> Cotizaciones recientes</div>
+          <div class="card-subtitle">Las últimas cotizaciones registradas.</div>
+          <div id="dash-recientes"></div>
+        </div>
+      </section>
+
+      <section class="view-panel" data-view-panel="nueva">
+        <div class="empty-state"><i class="ti ti-tools"></i>El cotizador se migra en la Fase 2.<br/>Los catálogos y tarifas ya se leen desde Zoho: <span id="nueva-resumen-catalogos">…</span></div>
+      </section>
+
+      <section class="view-panel" data-view-panel="historial">
+        <div class="card">
+          <div class="card-title"><i class="ti ti-list-details"></i> Cotizaciones</div>
+          <div id="historial-lista"></div>
+        </div>
+      </section>
+
+      <section class="view-panel" data-view-panel="clientes">
+        <div class="card">
+          <div class="card-title"><i class="ti ti-users"></i> Clientes</div>
+          <div id="clientes-lista"></div>
+        </div>
+      </section>
+
+      <section class="view-panel" data-view-panel="admin">
+        <div class="card">
+          <div class="card-title"><i class="ti ti-chart-bar"></i> Administración</div>
+          <div class="card-subtitle">Tras cambiar precios o catálogos en Zoho, refresca la caché para que el portal los tome de inmediato.</div>
+          <button class="btn btn-primary" id="btn-refrescar-cache"><i class="ti ti-refresh"></i> Refrescar tarifas</button>
+          <div id="admin-alert" class="alert"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "portal-distribuidores",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Portal web de distribuidores de Seguros VRA (AWS EC2) alimentado por Zoho Creator",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "zoho:token": "node server/obtener-refresh-token.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.4.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0"
+  }
+}

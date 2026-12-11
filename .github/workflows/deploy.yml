@@ -1,0 +1,44 @@
+# En cada push a main: revisa que el código cargue y, si pasa, actualiza la EC2.
+#
+# Secrets del repo (GitHub › Settings › Secrets and variables › Actions):
+#   EC2_HOST     IP elástica o dominio de la EC2
+#   EC2_USER     usuario SSH (en Ubuntu: ubuntu)
+#   EC2_SSH_KEY  llave privada SSH con acceso a esa EC2 (contenido completo)
+name: Deploy a EC2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Revisar sintaxis
+        run: for f in $(git ls-files '*.js'); do node --check "$f"; done
+
+  desplegar:
+    needs: verificar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Actualizar EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2 && chmod 600 ~/.ssh/ec2
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/ec2 "$EC2_USER@$EC2_HOST" 'bash /opt/portal-distribuidores/deploy/actualizar.sh'

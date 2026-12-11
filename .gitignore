@@ -1,0 +1,11 @@
+node_modules/
+logs/
+
+# Secretos: nunca a GitHub
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.crt
+*.csr
