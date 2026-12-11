@@ -1,0 +1,14 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LeerLlavesDelPortal",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParametersByPath", "ssm:GetParameters", "ssm:GetParameter"],
+      "Resource": [
+        "arn:aws:ssm:us-east-2:CUENTA_AWS:parameter/portal-distribuidores/produccion",
+        "arn:aws:ssm:us-east-2:CUENTA_AWS:parameter/portal-distribuidores/produccion/*"
+      ]
+    }
+  ]
+}

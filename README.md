@@ -18,7 +18,9 @@ Navegador ──HTTPS──► Nginx (EC2) ──► Node/Express :3000 ──�
 | `server/auth.js` | Login (correo + código), sesión en cookie, permisos |
 | `server/routes/` | `catalogos`, `cotizaciones`, `clientes` |
 | `public/` | Frontend (HTML/JS/CSS) |
-| `deploy/` | Nginx, PM2, instalación (`setup-ec2.sh`) y actualización (`actualizar.sh`) de la EC2 |
+| `deploy/` | Nginx, PM2, instalación (`setup-ec2.sh`), despliegue con vuelta atrás (`actualizar.sh`) y `.env` desde Parameter Store (`cargar-env.sh`) |
+| `deploy/aws/` | Políticas de IAM y script para guardar las llaves de Zoho en AWS |
+| `test/` | Pruebas (`npm test`) con Zoho y cobros simulados |
 | `.github/workflows/deploy.yml` | Despliegue automático a la EC2 en cada push a `main` |
 
 ## API
@@ -112,9 +114,9 @@ Usa la API de cobros de VRA (`COBROS_API_URL`). La llave (`COBROS_API_KEY`) vive
 ## Flujo de cambios: dev → main → EC2
 
 ```
-Tu PC ──push──► dev ──Pull Request──► main ──GitHub Actions──► EC2 (producción)
+Tu PC ──push──► dev ──Pull Request──► main ──GitHub Actions──► AWS Systems Manager ──► EC2
                  │                     │
-          se revisa solo        se revisa y se despliega
+          se revisa solo        se revisa y se despliega (con vuelta atrás automática)
 ```
 
 | Rama | Para qué | ¿Se despliega? |
@@ -122,149 +124,149 @@ Tu PC ──push──► dev ──Pull Request──► main ──GitHub Acti
 | `dev` | Trabajo diario. Todos los commits van aquí. | No, solo se revisa. |
 | `main` | Lo que está en producción. Solo recibe cambios por Pull Request desde `dev`. | Sí, a la EC2. |
 
+### Qué se revisa antes de desplegar
+
+En cada push y en cada Pull Request corren estas revisiones. Si una falla, no se puede hacer merge ni se despliega:
+
+| Check | Qué hace |
+|---|---|
+| `verificar` | Instala dependencias, revisa sintaxis de los `.js` y `.sh`, corre `npm test` (portal completo contra un Zoho y una API de cobros simulados), bloquea dependencias con vulnerabilidades altas y comprueba que el servidor arranca en modo producción. |
+| `secretos` | Busca llaves, tokens y archivos `.pem` en todo el historial (gitleaks). |
+| `codeql` | Análisis de seguridad del código (inyecciones, XSS…). Resultados en *Security › Code scanning*. |
+
+Además, **Dependabot** abre PRs a `dev` cuando hay actualizaciones de seguridad de las dependencias.
+
+Al desplegar, el servidor instala la versión exacta del commit, arma el `.env` desde AWS y comprueba que responde. **Si la versión nueva no arranca, vuelve sola a la anterior** y el job queda en rojo con los logs.
+
 ### Día a día
 
-1. Trabaja en la rama `dev` (es la que está activa en tu PC).
-2. Haz commit y push a `dev`. GitHub Actions revisa que el código cargue, sin desplegar nada.
-3. Cuando quieras publicar:
-   - Abre un **Pull Request de `dev` a `main`** en GitHub. La plantilla trae una lista de revisión.
-   - Espera a que la revisión salga en verde y haz **Merge**.
-   - Al hacer merge, Actions despliega `main` a la EC2.
+1. Trabaja en la rama `dev` y corre `npm test` antes de subir.
+2. Haz commit y push a `dev`. Se revisa sin desplegar nada.
+3. Para publicar: abre un **Pull Request de `dev` a `main`**, espera los checks en verde y haz **Merge**. Se despliega solo.
 4. Si un cambio urgente se hizo directo en `main` (no debería), tráelo a `dev` con `git switch dev && git merge main`.
 
 ### Reglas en GitHub (hazlo una vez)
 
-En el repo › **Settings › Branches › Add branch ruleset** (o *Add rule*), para `main`:
+**Settings › Rules › Rulesets › New branch ruleset**, nombre `proteger-main`, *Enforcement: Active*, *Target branches: Include default branch* (`main`):
 
-- ✅ **Require a pull request before merging:** nadie puede hacer push directo a `main`.
-- ✅ **Require status checks to pass:** elige el check `verificar`, así no se puede hacer merge si la revisión falla.
-- ✅ **Block force pushes.**
+- ✅ **Restrict deletions** y ✅ **Block force pushes.**
+- ✅ **Require a pull request before merging.** Si son dos o más personas, pon *Required approvals: 1*. Si trabajas solo, déjalo en 0: igual obliga a pasar por PR.
+- ✅ **Require status checks to pass:** agrega `verificar`, `secretos` y `codeql` (aparecen después de que corran una vez). Marca *Require branches to be up to date*.
 
-Opcional: en **Settings › Environments › produccion** puedes agregar *Required reviewers*. Así cada despliegue a la EC2 espera la aprobación de alguien.
+Repite el ruleset para `dev` solo con *Block force pushes* y *Restrict deletions*.
+
+**Settings › Code security:** activa **Secret scanning** y **Push protection** (GitHub rechaza el push si trae una llave) y **Dependabot alerts**.
+
+**Settings › Environments › produccion:**
+- *Deployment branches and tags:* **Selected branches** → `main`. Así nada fuera de `main` puede pedir el permiso de AWS.
+- *Required reviewers* (opcional): cada despliegue espera tu aprobación.
+- *Environment variables:* `AWS_ROLE_ARN`, `EC2_INSTANCE_ID` y `AWS_REGION` (paso 6 de la instalación).
 
 ### Otras notas
 
 - En la EC2 no se edita nada a mano: siempre queda igual a `main`.
-- El `.env` **no** se sube a GitHub. Vive solo en tu PC (local) y en la EC2 (producción).
+- El `.env` **no** se sube a GitHub ni se escribe a mano en el servidor: en producción se arma en cada despliegue desde **AWS Parameter Store**.
 
-## Primera instalación en AWS EC2
+## Primera instalación en AWS
 
 Se hace **una sola vez**. Después, cada merge a `main` se despliega solo.
 
-### 1. Crear la instancia (consola de AWS › EC2 › Launch instance)
+**Cómo queda:** sin llaves SSH en ningún lado y sin puerto 22 abierto. Tú entras al servidor con *Session Manager* desde la consola de AWS; GitHub despliega con un permiso temporal (OIDC) que solo puede mandarle el comando de actualizar a esta instancia; las llaves viven cifradas en Parameter Store.
 
-- **Nombre:** `portal-distribuidores`.
-- **Imagen:** Ubuntu Server 24.04 LTS.
-- **Tipo:** `t3.small` (2 GB de RAM). `t3.micro` también funciona para empezar; el script crea memoria de intercambio.
-- **Key pair:** crea uno nuevo (`portal-distribuidores`, tipo ED25519, formato `.pem`) y guarda el archivo en un lugar seguro. Es tu llave para entrar al servidor; no se sube a ningún lado.
-- **Security group** (reglas de entrada):
+En los archivos de `deploy/aws/` reemplaza `CUENTA_AWS` por tu número de cuenta (arriba a la derecha en la consola) e `ID_INSTANCIA` por el ID de la EC2 (`i-…`). Todo va en la región **us-east-2 (Ohio)**.
 
-| Puerto | Origen | Para qué |
-|---|---|---|
-| 22 (SSH) | `0.0.0.0/0` | Tu acceso y el despliegue automático (solo con llave, ver nota abajo) |
-| 80 (HTTP) | `0.0.0.0/0` | Certificado HTTPS y redirección |
-| 443 (HTTPS) | `0.0.0.0/0` | El portal |
+### 1. Instancia y red
 
-  El 3000 **no** se abre: en producción el portal solo escucha dentro del servidor y el público entra por Nginx.
-- **Disco:** 20 GB gp3.
+- **EC2 › Launch instance:** Ubuntu Server 24.04 LTS, `t3.small` (o `t3.micro` para empezar), disco 20 GB gp3. *Key pair:* **Proceed without a key pair**.
+- **Security group, reglas de entrada:** solo **80** y **443** desde `0.0.0.0/0`. Ni el 22 ni el 3000. Reglas de salida: todo el tráfico (lo necesita para Zoho, la JCE, la API de cobros, GitHub y AWS).
+- **IP elástica:** *Allocate* › *Associate* con la instancia.
+- **DNS:** registro **A** `distribuidores` → la IP elástica.
 
-### 2. IP fija y dominio
+### 2. Rol de la EC2 (Session Manager + leer las llaves)
 
-1. EC2 › **Elastic IPs** › *Allocate* › *Associate* con la instancia. Esa IP ya no cambia aunque reinicies.
-2. En el DNS de tu dominio crea un registro **A**: `distribuidores` → la IP elástica (queda `distribuidores.segurosvra.do`, o el nombre que elijas).
+1. **IAM › Policies › Create policy › JSON:** pega `deploy/aws/ec2-leer-parametros.json`. Nombre: `portal-distribuidores-leer-parametros`.
+2. **IAM › Roles › Create role:** *AWS service › EC2*. Permisos: `AmazonSSMManagedInstanceCore` y `portal-distribuidores-leer-parametros`. Nombre: `portal-distribuidores-ec2`.
+3. **EC2 › la instancia › Actions › Security › Modify IAM role:** `portal-distribuidores-ec2`.
 
-### 3. Entrar al servidor
+En unos minutos **Connect › Session Manager** muestra *Conectado* (si no, reinicia la instancia). No actives *DHMC*: aplica a todas las instancias de la cuenta.
 
-Desde PowerShell, en la carpeta donde guardaste la llave:
+### 3. Llaves en Parameter Store
 
-```powershell
-ssh -i .\portal-distribuidores.pem ubuntu@IP_ELASTICA
+En **AWS CloudShell** (ícono `>_` arriba en la consola, región Ohio), para las de Zoho y `SESSION_SECRET`:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/segurosvraprogram/portalDistribuidores/main/deploy/aws/guardar-zoho.sh
+bash guardar-zoho.sh
 ```
+
+Pide Client ID, Client Secret y un código nuevo de Zoho (scopes en *Correr en local*), sin mostrarlos en pantalla. Crea `SESSION_SECRET` al azar si no existe.
+
+El resto, en **Systems Manager › Parameter Store › Create parameter**, todos con ruta `/portal-distribuidores/produccion/`:
+
+| Nombre | Tipo |
+|---|---|
+| `DGII_API_KEY` | SecureString |
+| `COBROS_API_KEY` | SecureString |
+| `ZOHO_OWNER` | String |
+| `CARGOS_PERMITIDOS` | String |
+| `CARGOS_ADMIN` | String |
+| Cualquier otra de `.env.example` que cambie su valor por defecto (`COBROS_API_HEADER`, `ZOHO_DC`…) | String |
+
+`NODE_ENV=production` se agrega solo. Para cambiar una llave después: edítala ahí y vuelve a desplegar (*Actions › Run workflow*).
 
 ### 4. Instalar
 
-En la EC2:
+**EC2 › la instancia › Connect › Session Manager › Connect.** Ya dentro:
 
 ```bash
+sudo su - ubuntu
 curl -fsSLO https://raw.githubusercontent.com/segurosvraprogram/portalDistribuidores/main/deploy/setup-ec2.sh
 bash setup-ec2.sh distribuidores.segurosvra.do https://github.com/segurosvraprogram/portalDistribuidores.git
 ```
 
-La primera vez se detiene porque falta el `.env`. Créalo:
+Instala Nginx, Node 22, PM2 y AWS CLI, clona el repo, arma el `.env` desde Parameter Store y arranca el portal. Termina con `{"ok":true,"zohoConfigurado":true} ← el portal responde`.
 
-```bash
-cd /opt/portal-distribuidores
-cp .env.example .env
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # copia el resultado
-nano .env
-```
-
-En el `.env` pon como mínimo:
-- `NODE_ENV=production`
-- `SESSION_SECRET=` el valor que generaste (el portal no arranca en producción con la de ejemplo).
-- Las credenciales de Zoho (`ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_OWNER`).
-- `DGII_API_KEY` y `COBROS_API_KEY`.
-- `CARGOS_PERMITIDOS` con el ID del cargo "Distribuidor".
-
-Guarda (Ctrl+O, Enter, Ctrl+X) y corre el script otra vez:
-
-```bash
-bash ~/setup-ec2.sh distribuidores.segurosvra.do https://github.com/segurosvraprogram/portalDistribuidores.git
-```
-
-Termina con `{"ok":true,"zohoConfigurado":true} ← el portal responde`. Si dice `"zohoConfigurado":false`, revisa las credenciales de Zoho en el `.env`.
+Si se detiene en "No se pudo armar el .env", falta el rol del paso 2 o las llaves del paso 3; corrígelo y vuelve a correr el mismo comando.
 
 ### 5. HTTPS
 
-Cuando el dominio ya apunte a la IP (compruébalo con `ping distribuidores.segurosvra.do`):
+Cuando el dominio ya apunte a la IP:
 
 ```bash
 sudo certbot --nginx -d distribuidores.segurosvra.do --redirect
 ```
 
-El certificado se renueva solo. Abre `https://distribuidores.segurosvra.do` y entra con un distribuidor de prueba.
+El certificado se renueva solo.
 
-### 6. Despliegue automático desde GitHub
+### 6. Conectar GitHub con AWS (despliegue automático)
 
-Se usa una llave **solo para GitHub Actions**, distinta de la tuya, para poder revocarla sin perder tu acceso.
+1. **IAM › Identity providers › Add provider:** *OpenID Connect*, URL `https://token.actions.githubusercontent.com`, Audience `sts.amazonaws.com`. (Se crea una vez por cuenta; si ya existe, úsalo.)
+2. **IAM › Policies › Create policy › JSON:** `deploy/aws/github-desplegar.json` (con tu cuenta y el ID de la instancia). Nombre: `portal-distribuidores-github-desplegar`.
+3. **IAM › Roles › Create role › Custom trust policy:** pega `deploy/aws/github-confianza.json`. Permiso: `portal-distribuidores-github-desplegar`. Nombre: `portal-distribuidores-github-deploy`. Copia su **ARN**.
+4. **GitHub › Settings › Environments › produccion › Environment variables:**
+   - `AWS_ROLE_ARN` = el ARN del rol.
+   - `EC2_INSTANCE_ID` = `i-…`.
+   - `AWS_REGION` = `us-east-2`.
+5. Si quedaron los secrets viejos `EC2_HOST`, `EC2_USER` o `EC2_SSH_KEY`, bórralos: ya no se usan.
 
-En la EC2:
+Prueba: **Actions › Revisar y desplegar › Run workflow** sobre `main`. Debe terminar en verde con "OK: el portal responde".
 
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/github_actions -N "" -C "github-actions"
-cat ~/.ssh/github_actions.pub >> ~/.ssh/authorized_keys
-cat ~/.ssh/github_actions      # copia TODO, incluidas las líneas BEGIN y END
-rm ~/.ssh/github_actions       # la privada ya no hace falta en el servidor
-```
-
-En GitHub › repo › **Settings › Secrets and variables › Actions › New repository secret**:
-- `EC2_HOST`: la IP elástica.
-- `EC2_USER`: `ubuntu`.
-- `EC2_SSH_KEY`: la llave privada que copiaste.
-
-Prueba: GitHub › **Actions › Revisar y desplegar › Run workflow** sobre `main`. Debe terminar en verde con "portal OK".
-
-Mientras estos secrets no existan, el despliegue se salta con un aviso en vez de fallar.
-
-### Nota sobre el puerto 22
-
-Los servidores de GitHub Actions no tienen IP fija, así que el despliegue automático necesita el 22 abierto. Es seguro porque Ubuntu en EC2 solo acepta llaves, nunca contraseñas. Si prefieres cerrarlo, hay dos alternativas:
-- Desplegar con **AWS Systems Manager** (SSM `send-command`).
-- Correr a mano en la EC2: `bash /opt/portal-distribuidores/deploy/actualizar.sh`.
+El rol solo lo puede usar el entorno `produccion` de este repo, y solo sirve para mandar el comando de actualizar a esta instancia. Mientras las variables no existan, el despliegue se salta con un aviso en vez de fallar.
 
 ### Día a día en el servidor
 
+Entra con **Connect › Session Manager** y luego `sudo su - ubuntu`.
+
 - Ver errores: `pm2 logs portal-distribuidores` (se rotan solos, máximo 10 MB × 7).
 - Reiniciar: `pm2 reload portal-distribuidores`.
-- Cambiar una llave: edita `/opt/portal-distribuidores/.env` y luego `pm2 reload portal-distribuidores --update-env`.
+- Volver a una versión anterior a mano: `bash /opt/portal-distribuidores/deploy/actualizar.sh <commit>`.
 
 ## Seguridad
 
-- El refresh token de Zoho y `SESSION_SECRET` viven solo en el `.env` del servidor. Nunca van en el frontend ni en git.
-- Para más adelante: mover esos secretos a **AWS SSM Parameter Store**.
+- Las llaves (refresh token de Zoho, `SESSION_SECRET`, `DGII_API_KEY`, `COBROS_API_KEY`) viven cifradas en AWS Parameter Store y en el `.env` del servidor (permisos 600). Nunca van en el frontend ni en git.
+- Sin puerto 22 ni llaves SSH: el acceso es por Session Manager (queda registrado en AWS) y el despliegue por un rol temporal limitado a esta instancia.
 - Los valores que escribe el usuario se escapan antes de armar el `criteria` de Zoho.
 - El login tiene un límite de 10 intentos cada 15 minutos por IP.
-- La API key de la JCE (`DGII_API_KEY`) vive solo en el `.env`.
 
 ## Fases
 

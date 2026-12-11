@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
+    "test": "node test/correr.js",
     "zoho:token": "node server/obtener-refresh-token.js"
   },
   "dependencies": {

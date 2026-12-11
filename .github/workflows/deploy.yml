@@ -1,28 +1,39 @@
 # Flujo de cambios:
 #   dev   → push: solo se REVISA el código (no se despliega nada).
-#   PR dev → main: se revisa antes de poder aprobar el merge.
-#   main  → push (merge del PR): se revisa y se DESPLIEGA a la EC2 de producción.
+#   PR dev → main: se revisa; con la regla de main, no se puede hacer merge
+#                  si "verificar" o "secretos" fallan.
+#   main  → push (merge del PR): se revisa otra vez y se DESPLIEGA a la EC2.
 #
-# Secrets del repo (GitHub › Settings › Secrets and variables › Actions):
-#   EC2_HOST     IP elástica o dominio de la EC2
-#   EC2_USER     usuario SSH (en Ubuntu: ubuntu)
-#   EC2_SSH_KEY  llave privada SSH con acceso a esa EC2 (contenido completo)
+# Despliegue sin llaves guardadas en GitHub:
+#   GitHub pide a AWS un permiso temporal (OIDC) que solo sirve para mandarle
+#   a ESTA instancia el comando de actualizar, por AWS Systems Manager.
+#   La EC2 no necesita el puerto 22 abierto.
+#
+# Variables del entorno "produccion" (GitHub › Settings › Environments ›
+# produccion › Environment variables). No son secretas:
+#   AWS_ROLE_ARN     rol que GitHub asume, ej. arn:aws:iam::<cuenta>:role/portal-distribuidores-github-deploy
+#   EC2_INSTANCE_ID  ej. i-0123456789abcdef0
+#   AWS_REGION       us-east-2 (Ohio)
 name: Revisar y desplegar
 
 on:
   push:
     branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verificar:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,45 +43,103 @@ jobs:
       - run: npm ci
       - name: Revisar sintaxis
         run: for f in $(git ls-files '*.js'); do node --check "$f"; done
-      - name: El servidor arranca
+      - name: Revisar scripts de despliegue
+        run: for f in $(git ls-files '*.sh'); do bash -n "$f"; done
+      - name: Pruebas (Zoho y cobros simulados)
+        run: npm test
+      - name: Dependencias sin vulnerabilidades altas
+        run: npm audit --omit=dev --audit-level=high
+      - name: El servidor arranca en modo producción
         env:
-          SESSION_SECRET: ci
+          NODE_ENV: production
+          SESSION_SECRET: ${{ github.run_id }}-ci-solo-para-esta-prueba-0123456789abcdef
           PORT: 3000
         run: |
           node server/index.js &
-          sleep 3
+          for i in $(seq 1 15); do curl -fsS http://127.0.0.1:3000/api/salud && break; sleep 1; done
           curl -fsS http://127.0.0.1:3000/api/salud
           curl -fsS http://127.0.0.1:3000/ -o /dev/null
 
+  # Que nunca se suba una llave, token o .pem por error (busca en todo el historial)
+  secretos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Buscar llaves y tokens con gitleaks
+        env:
+          VERSION: 8.21.2
+        run: |
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" | tar xz gitleaks
+          ./gitleaks git . --redact --no-banner --verbose
+
   desplegar:
-    needs: verificar
+    needs: [verificar, secretos]
     # Solo main despliega. dev y los PR nunca tocan la EC2.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: produccion
+    concurrency:
+      group: desplegar-produccion
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write   # para pedirle a AWS el permiso temporal (OIDC)
+    env:
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-2' }}
     steps:
-      # Mientras la EC2 no exista (secrets sin configurar) no se marca como
-      # fallo: se avisa y se salta el despliegue.
-      - name: ¿Está configurada la EC2?
-        id: ec2
-        env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+      # Mientras AWS no esté conectado no se marca como fallo: se avisa y se salta.
+      - name: ¿Está conectado AWS?
+        id: aws
         run: |
-          if [ -z "$EC2_HOST" ] || [ -z "$EC2_SSH_KEY" ]; then
-            echo "::warning::No se desplegó: faltan los secrets EC2_HOST / EC2_USER / EC2_SSH_KEY (ver README, Primera instalación en AWS EC2)."
-            echo "lista=no" >> "$GITHUB_OUTPUT"
+          if [ -z "$AWS_ROLE_ARN" ] || [ -z "$EC2_INSTANCE_ID" ]; then
+            echo "::warning::No se desplegó: faltan las variables AWS_ROLE_ARN / EC2_INSTANCE_ID del entorno produccion (ver README, Despliegue automático)."
+            echo "listo=no" >> "$GITHUB_OUTPUT"
           else
-            echo "lista=si" >> "$GITHUB_OUTPUT"
+            echo "listo=si" >> "$GITHUB_OUTPUT"
           fi
-      - name: Actualizar EC2
-        if: steps.ec2.outputs.lista == 'si'
-        env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
-          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+
+      - name: Permiso temporal de AWS
+        if: steps.aws.outputs.listo == 'si'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: portal-deploy-${{ github.run_id }}
+
+      - name: Actualizar EC2 (Systems Manager)
+        if: steps.aws.outputs.listo == 'si'
         run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2 && chmod 600 ~/.ssh/ec2
-          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          ssh -i ~/.ssh/ec2 "$EC2_USER@$EC2_HOST" 'bash /opt/portal-distribuidores/deploy/actualizar.sh'
+          set -euo pipefail
+          COMANDO="runuser -l ubuntu -c 'bash /opt/portal-distribuidores/deploy/actualizar.sh $GITHUB_SHA'"
+          ID=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Portal ${GITHUB_SHA::7} (run ${GITHUB_RUN_ID})" \
+            --parameters "$(jq -cn --arg c "$COMANDO" '{commands:[$c], executionTimeout:["900"]}')" \
+            --query Command.CommandId --output text)
+          echo "Comando SSM: $ID"
+
+          ESTADO=Pending
+          for i in $(seq 1 180); do
+            sleep 5
+            ESTADO=$(aws ssm get-command-invocation --command-id "$ID" --instance-id "$EC2_INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$ESTADO" in Pending|InProgress|Delayed) continue ;; *) break ;; esac
+          done
+
+          echo "::group::Salida del servidor"
+          aws ssm get-command-invocation --command-id "$ID" --instance-id "$EC2_INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text || true
+          echo "::endgroup::"
+
+          if [ "$ESTADO" != "Success" ]; then
+            echo "::error::El despliegue terminó en '$ESTADO'. Si la versión nueva no arrancó, el servidor volvió solo a la anterior (ver la salida)."
+            exit 1
+          fi
+          echo "Desplegado ${GITHUB_SHA::7}"

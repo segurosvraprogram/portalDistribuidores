@@ -4,8 +4,13 @@
 # Ejemplo:
 #   bash setup-ec2.sh distribuidores.segurosvra.do https://github.com/segurosvraprogram/portalDistribuidores.git
 #
-# Se puede correr varias veces sin problema: la primera se detiene para que
-# crees el .env; la segunda termina la instalación.
+# Córrelo como usuario ubuntu (por Session Manager entras como ssm-user:
+# primero `sudo su - ubuntu`).
+#
+# Las llaves NO se escriben en el servidor: el .env se arma solo desde
+# AWS Parameter Store (/portal-distribuidores/produccion/*, ver README).
+# Si todavía no están, el script se detiene y lo vuelves a correr después.
+# Se puede correr varias veces sin problema.
 #
 # Repo privado: usa la URL git@github.com:... y antes crea una "deploy key"
 # (solo lectura) en la EC2:
@@ -20,6 +25,8 @@ echo "── Paquetes del sistema"
 sudo apt-get update -y
 sudo apt-get install -y nginx git curl
 command -v certbot >/dev/null || { sudo snap install --classic certbot && sudo ln -sf /snap/bin/certbot /usr/bin/certbot; }
+# AWS CLI: para leer las llaves de Parameter Store
+command -v aws >/dev/null || { sudo snap install --classic aws-cli && sudo ln -sf /snap/bin/aws /usr/local/bin/aws; }
 
 # Memoria de intercambio de 1 GB: en instancias pequeñas `npm ci` se puede quedar sin RAM
 if ! swapon --show | grep -q .; then
@@ -45,15 +52,15 @@ git checkout -q main
 mkdir -p logs
 npm ci --omit=dev
 
-if [ ! -f .env ]; then
+echo "── Llaves desde AWS Parameter Store"
+if ! bash deploy/cargar-env.sh; then
   echo
-  echo "Falta $APP_DIR/.env. Créalo así y vuelve a correr este script:"
-  echo "  cp .env.example .env && nano .env"
-  echo "Pon NODE_ENV=production y una SESSION_SECRET nueva:"
-  echo "  node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\""
+  echo "No se pudo armar el .env. Revisa:"
+  echo "  1. Que la EC2 tenga el rol portal-distribuidores-ec2 con el permiso deploy/aws/ec2-leer-parametros.json"
+  echo "  2. Que existan los parámetros en /portal-distribuidores/produccion/ (README, paso 4)"
+  echo "Luego vuelve a correr este script."
   exit 1
 fi
-chmod 600 .env
 
 echo "── Nginx"
 sed "s/DOMINIO/$DOMINIO/g" deploy/nginx.conf | sudo tee /etc/nginx/sites-available/portal-distribuidores >/dev/null
