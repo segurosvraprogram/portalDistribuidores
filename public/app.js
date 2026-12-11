@@ -39,6 +39,11 @@ function escapar(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+function saludoSegunHora() {
+  const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "America/Santo_Domingo" }));
+  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+}
+
 function iniciales(nombre) {
   return (nombre || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join("");
 }
@@ -111,7 +116,7 @@ let beneficiosElegidos = new Set();
 function mostrarLogin() {
   usuario = null;
   $("app-shell").style.display = "none";
-  $("login-screen").style.display = "flex";
+  $("login-screen").style.display = "";   // el CSS decide (grilla de 2 columnas / 1 en celular)
 }
 
 async function entrar(u) {
@@ -119,7 +124,15 @@ async function entrar(u) {
   $("login-screen").style.display = "none";
   $("app-shell").style.display = "flex";
   document.querySelectorAll(".avatar").forEach(el => el.textContent = iniciales(u.nombre));
-  $("dash-nombre").textContent = u.nombre;
+  const primerNombre = (u.nombre || "").split(/\s+/)[0] || u.nombre;
+  $("dash-nombre").textContent = primerNombre;
+  $("dash-saludo").textContent = saludoSegunHora();
+  $("sidebar-nombre").textContent = u.nombre;
+  $("sidebar-rol").textContent = u.esAdmin ? "Administrador" : "Distribuidor autorizado";
+  $("menu-nombre").textContent = u.nombre;
+  $("menu-correo").textContent = u.correo || "";
+  const hoy = new Date().toLocaleDateString("es-DO", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "America/Santo_Domingo" });
+  $("topbar-sub").textContent = hoy.charAt(0).toUpperCase() + hoy.slice(1);
   document.querySelectorAll(".admin-only").forEach(el => el.style.display = u.esAdmin ? "" : "none");
   switchView("dashboard");
   await cargarDatos();
@@ -540,6 +553,7 @@ const TITULOS = { dashboard: "Inicio", nueva: "Nueva cotización", historial: "C
 
 function switchView(vista) {
   document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === vista));
+  $("dropdown-menu").classList.remove("show");
   document.querySelectorAll(".view-panel").forEach(p => p.classList.toggle("active", p.dataset.viewPanel === vista));
   $("topbar-title").textContent = TITULOS[vista] || "";
   if (vista === "nueva") actualizarVistaNueva();
@@ -549,6 +563,15 @@ function switchView(vista) {
 document.addEventListener("DOMContentLoaded", async () => {
   $("login-form").addEventListener("submit", login);
   $("btn-logout").addEventListener("click", logout);
+  $("btn-logout-sidebar").addEventListener("click", logout);
+  $("anio-actual").textContent = new Date().getFullYear();
+  $("btn-ver-codigo").addEventListener("click", () => {
+    const input = $("login-codigo");
+    const ver = input.type === "password";
+    input.type = ver ? "text" : "password";
+    $("btn-ver-codigo").innerHTML = `<i class="ti ti-eye${ver ? "-off" : ""}"></i>`;
+    $("btn-ver-codigo").setAttribute("aria-label", ver ? "Ocultar código" : "Mostrar código");
+  });
   $("btn-refrescar-cache").addEventListener("click", refrescarCache);
   $("profile-btn").addEventListener("click", ev => { ev.stopPropagation(); $("dropdown-menu").classList.toggle("show"); });
   document.querySelectorAll(".nav-item").forEach(b => b.addEventListener("click", () => switchView(b.dataset.view)));

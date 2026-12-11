@@ -9,6 +9,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css"/>
 <link rel="stylesheet" href="./style.css"/>
+<link rel="stylesheet" href="./portal.css"/>
+<meta name="theme-color" content="#003366"/>
+<meta name="description" content="Portal del programa de Distribuidores Autorizados de Seguros VRA."/>
 <script src="./reglas.js" defer></script>
 <script src="./app.js" defer></script>
 </head>
@@ -23,44 +26,112 @@
 
 <!-- ══════════ LOGIN ══════════ -->
 <div class="login-screen" id="login-screen" style="display:none;">
-  <form class="login-card" id="login-form">
-    <img src="./vra.png" alt="Seguros VRA"/>
-    <h2>Portal Distribuidores</h2>
-    <p>Ingresa tu correo y código de distribuidor.</p>
-    <input type="email" class="input-field" id="login-correo" placeholder="Correo electrónico" autocomplete="username" required/>
-    <input type="password" class="input-field" id="login-codigo" placeholder="Código de distribuidor" autocomplete="current-password" required/>
-    <button type="submit" class="btn btn-primary">Ingresar</button>
-    <div id="login-alert" class="alert"></div>
-    <div class="login-hint">Tu correo y código fueron asignados por Seguros VRA.</div>
-  </form>
+
+  <!-- Panel de marca -->
+  <section class="login-marca">
+    <div class="login-marca-top">
+      <img src="./vra.png" alt="Seguros VRA" class="logo-blanco login-marca-logo"/>
+    </div>
+
+    <div class="login-marca-cuerpo">
+      <span class="login-eyebrow"><i class="ti ti-certificate"></i> Programa de Distribuidores Autorizados</span>
+      <h1>Bienvenido al programa de Distribuidores Autorizados de <span>SEGUROS VRA</span></h1>
+      <p>La plataforma donde nuestros aliados cotizan, gestionan a sus clientes y dan seguimiento a cada póliza, con el respaldo de Seguros VRA.</p>
+
+      <ul class="login-beneficios">
+        <li><i class="ti ti-bolt"></i><div><strong>Cotiza en minutos</strong><span>Prima calculada al instante con las tarifas vigentes.</span></div></li>
+        <li><i class="ti ti-users-group"></i><div><strong>Tu cartera en un solo lugar</strong><span>Clientes, cotizaciones y estados siempre a mano.</span></div></li>
+        <li><i class="ti ti-shield-check"></i><div><strong>Respaldo de Seguros VRA</strong><span>Acompañamiento en cada paso hasta la emisión.</span></div></li>
+      </ul>
+    </div>
+
+    <img src="./img/ilustracion-login.svg" alt="" class="login-ilustracion" aria-hidden="true"/>
+
+    <div class="login-marca-pie">© <span id="anio-actual">2026</span> Seguros VRA · Todos los derechos reservados</div>
+  </section>
+
+  <!-- Acceso -->
+  <section class="login-acceso">
+    <form class="login-card" id="login-form">
+      <img src="./vra.png" alt="Seguros VRA" class="login-card-logo"/>
+      <h2>Iniciar sesión</h2>
+      <p>Ingresa con el correo y el código que te asignó Seguros VRA.</p>
+
+      <label class="login-label" for="login-correo">Correo electrónico</label>
+      <div class="input-icono">
+        <i class="ti ti-mail"></i>
+        <input type="email" class="input-field" id="login-correo" placeholder="tucorreo@empresa.com" autocomplete="username" required/>
+      </div>
+
+      <label class="login-label" for="login-codigo">Código de distribuidor</label>
+      <div class="input-icono">
+        <i class="ti ti-lock"></i>
+        <input type="password" class="input-field" id="login-codigo" placeholder="••••••••" autocomplete="current-password" required/>
+        <button type="button" class="input-ojo" id="btn-ver-codigo" aria-label="Mostrar código"><i class="ti ti-eye"></i></button>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-login">Ingresar <i class="ti ti-arrow-right"></i></button>
+      <div id="login-alert" class="alert"></div>
+
+      <div class="login-separador"><span>¿Aún no eres distribuidor?</span></div>
+
+      <a class="login-unete" href="https://segurosvra.do" target="_blank" rel="noopener">
+        <i class="ti ti-heart-handshake"></i>
+        <div>
+          <strong>¿Quieres ser parte de nosotros?</strong>
+          <span>Conoce el programa y solicita ser distribuidor autorizado en segurosvra.do</span>
+        </div>
+        <i class="ti ti-external-link"></i>
+      </a>
+    </form>
+  </section>
 </div>
 
 <div class="app-shell" id="app-shell" style="display:none;">
   <aside class="sidebar">
     <div class="sidebar-logo">
-      <img src="./vra.png" alt="Seguros VRA"/>
-      <div>
-        <div class="sidebar-logo-text">SEGUROS VRA</div>
-        <div class="sidebar-logo-sub">Distribuidores</div>
-      </div>
+      <img src="./vra.png" alt="Seguros VRA" class="logo-blanco"/>
     </div>
+    <div class="sidebar-programa">Distribuidores Autorizados</div>
+
     <nav class="sidebar-nav">
-      <button class="nav-item active" data-view="dashboard"><i class="ti ti-home"></i><span>Inicio</span></button>
+      <div class="nav-seccion">Principal</div>
+      <button class="nav-item active" data-view="dashboard"><i class="ti ti-layout-dashboard"></i><span>Inicio</span></button>
       <button class="nav-item" data-view="nueva"><i class="ti ti-file-plus"></i><span>Nueva cotización</span></button>
-      <button class="nav-item" data-view="historial"><i class="ti ti-list-details"></i><span>Cotizaciones</span></button>
+      <button class="nav-item" data-view="historial"><i class="ti ti-file-text"></i><span>Cotizaciones</span></button>
       <button class="nav-item" data-view="clientes"><i class="ti ti-users"></i><span>Clientes</span></button>
-      <button class="nav-item admin-only" data-view="admin" style="display:none;"><i class="ti ti-chart-bar"></i><span>Administración</span></button>
+      <div class="nav-seccion admin-only" style="display:none;">Gestión</div>
+      <button class="nav-item admin-only" data-view="admin" style="display:none;"><i class="ti ti-settings"></i><span>Administración</span></button>
     </nav>
-    <div class="sidebar-footer">Portal Distribuidores · v0.1</div>
+
+    <div class="sidebar-usuario">
+      <div class="avatar">--</div>
+      <div class="sidebar-usuario-info">
+        <div class="sidebar-usuario-nombre" id="sidebar-nombre">—</div>
+        <div class="sidebar-usuario-rol" id="sidebar-rol">Distribuidor autorizado</div>
+      </div>
+      <button class="sidebar-salir" id="btn-logout-sidebar" title="Cerrar sesión" aria-label="Cerrar sesión"><i class="ti ti-logout"></i></button>
+    </div>
   </aside>
 
   <div class="main">
     <header class="topbar">
-      <div class="topbar-title" id="topbar-title">Inicio</div>
-      <div class="dropdown" id="profile-dropdown">
-        <button class="profile-btn" id="profile-btn"><div class="avatar">--</div><i class="ti ti-chevron-down"></i></button>
-        <div class="dropdown-menu" id="dropdown-menu">
-          <div class="dropdown-item" id="btn-logout"><i class="ti ti-logout"></i> Cerrar sesión</div>
+      <div>
+        <div class="topbar-title" id="topbar-title">Inicio</div>
+        <div class="topbar-sub" id="topbar-sub"></div>
+      </div>
+      <div class="topbar-acciones">
+        <button class="btn btn-primary btn-topbar" data-ir="nueva"><i class="ti ti-plus"></i><span>Nueva cotización</span></button>
+        <div class="dropdown" id="profile-dropdown">
+          <button class="profile-btn" id="profile-btn"><div class="avatar">--</div><i class="ti ti-chevron-down"></i></button>
+          <div class="dropdown-menu" id="dropdown-menu">
+            <div class="dropdown-cabecera">
+              <strong id="menu-nombre">—</strong>
+              <span id="menu-correo">—</span>
+            </div>
+            <a class="dropdown-item" href="https://segurosvra.do" target="_blank" rel="noopener"><i class="ti ti-world"></i> segurosvra.do</a>
+            <div class="dropdown-item" id="btn-logout"><i class="ti ti-logout"></i> Cerrar sesión</div>
+          </div>
         </div>
       </div>
     </header>
@@ -68,20 +139,42 @@
     <div class="content">
       <section class="view-panel active" data-view-panel="dashboard">
         <div class="dash-hero">
-          <div>
-            <h2>Hola, <span id="dash-nombre">distribuidor</span></h2>
-            <p>Gestiona tus cotizaciones y clientes desde aquí.</p>
+          <div class="dash-hero-texto">
+            <span class="dash-eyebrow">Programa de Distribuidores Autorizados</span>
+            <h2><span id="dash-saludo">Hola</span>, <span id="dash-nombre">distribuidor</span></h2>
+            <p>Cotiza, da seguimiento a tus clientes y acompáñalos hasta la emisión de su póliza.</p>
           </div>
+          <button class="btn btn-hero" data-ir="nueva"><i class="ti ti-file-plus"></i> Nueva cotización</button>
         </div>
+
         <div class="stat-grid">
-          <div class="stat-card"><div class="stat-num" id="stat-total">0</div><div class="stat-label">Cotizaciones totales</div></div>
-          <div class="stat-card"><div class="stat-num" id="stat-semana">0</div><div class="stat-label">Últimos 7 días</div></div>
-          <div class="stat-card"><div class="stat-num" id="stat-clientes">0</div><div class="stat-label">Clientes</div></div>
+          <div class="stat-card"><div class="stat-icono azul"><i class="ti ti-file-text"></i></div><div><div class="stat-num" id="stat-total">0</div><div class="stat-label">Cotizaciones totales</div></div></div>
+          <div class="stat-card"><div class="stat-icono celeste"><i class="ti ti-calendar-week"></i></div><div><div class="stat-num" id="stat-semana">0</div><div class="stat-label">Últimos 7 días</div></div></div>
+          <div class="stat-card"><div class="stat-icono verde"><i class="ti ti-users"></i></div><div><div class="stat-num" id="stat-clientes">0</div><div class="stat-label">Clientes</div></div></div>
         </div>
-        <div class="card">
-          <div class="card-title"><i class="ti ti-clock"></i> Cotizaciones recientes</div>
-          <div class="card-subtitle">Las últimas cotizaciones registradas.</div>
-          <div id="dash-recientes"></div>
+
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-cabecera">
+              <div>
+                <div class="card-title"><i class="ti ti-clock"></i> Cotizaciones recientes</div>
+                <div class="card-subtitle">Las últimas cotizaciones registradas.</div>
+              </div>
+              <button class="btn-link" data-ir="historial">Ver todas <i class="ti ti-arrow-right"></i></button>
+            </div>
+            <div id="dash-recientes"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><i class="ti ti-bolt"></i> Accesos rápidos</div>
+            <div class="card-subtitle">Lo que más usas, a un clic.</div>
+            <div class="accesos">
+              <button class="acceso" data-ir="clientes"><i class="ti ti-user-plus"></i><span>Registrar cliente</span></button>
+              <button class="acceso" data-ir="nueva"><i class="ti ti-calculator"></i><span>Cotizar seguro</span></button>
+              <button class="acceso" data-ir="historial"><i class="ti ti-file-search"></i><span>Buscar cotización</span></button>
+              <a class="acceso" href="https://segurosvra.do" target="_blank" rel="noopener"><i class="ti ti-world"></i><span>Seguros VRA</span></a>
+            </div>
+          </div>
         </div>
       </section>
 
