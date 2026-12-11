@@ -49,7 +49,22 @@ jobs:
     runs-on: ubuntu-latest
     environment: produccion
     steps:
+      # Mientras la EC2 no exista (secrets sin configurar) no se marca como
+      # fallo: se avisa y se salta el despliegue.
+      - name: ¿Está configurada la EC2?
+        id: ec2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -z "$EC2_HOST" ] || [ -z "$EC2_SSH_KEY" ]; then
+            echo "::warning::No se desplegó: faltan los secrets EC2_HOST / EC2_USER / EC2_SSH_KEY (ver README, Primera instalación en AWS EC2)."
+            echo "lista=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "lista=si" >> "$GITHUB_OUTPUT"
+          fi
       - name: Actualizar EC2
+        if: steps.ec2.outputs.lista == 'si'
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
